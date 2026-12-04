@@ -1,0 +1,34 @@
+{
+  "sources": [
+    {
+      "type": "hackernews",
+      "name": "Hacker News",
+      "url": "https://hacker-news.firebaseio.com/v0",
+      "active": true
+    },
+    {
+      "type": "rss",
+      "name": "Simon Willison",
+      "url": "https://simonwillison.net/atom/everything/",
+      "active": true
+    },
+    {
+      "type": "rss",
+      "name": "Julia Evans",
+      "url": "https://jvns.ca/atom.xml",
+      "active": true
+    },
+    {
+      "type": "rss",
+      "name": "Overreacted (Dan Abramov)",
+      "url": "https://overreacted.io/rss.xml",
+      "active": true
+    },
+    {
+      "type": "arxiv",
+      "name": "arXiv cs.LG",
+      "url": "http://export.arxiv.org/api/query?search_query=cat:cs.LG&sortBy=submittedDate&sortOrder=descending&max_results=50",
+      "active": true
+    }
+  ]
+}

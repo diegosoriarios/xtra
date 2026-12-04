@@ -1,0 +1,22 @@
+{
+  "name": "xtra",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @xtra/server --filter @xtra/web dev",
+    "dev:server": "pnpm --filter @xtra/server dev",
+    "dev:web": "pnpm --filter @xtra/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @xtra/core db:generate",
+    "db:push": "pnpm --filter @xtra/core db:push",
+    "ingest": "pnpm --filter @xtra/core ingest",
+    "embed": "pnpm --filter @xtra/core embed",
+    "rank": "pnpm --filter @xtra/core rank",
+    "digest": "pnpm --filter @xtra/core digest"
+  }
+}
