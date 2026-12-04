@@ -1,0 +1,110 @@
+{
+  "categories": [
+    {
+      "name": "React & React Native",
+      "feeds": [
+        { "name": "React", "type": "rss", "url": "https://react.dev/rss.xml" },
+        { "name": "React Native", "type": "rss", "url": "https://reactnative.dev/blog/rss.xml" },
+        { "name": "Expo", "type": "rss", "url": "https://expo.dev/blog/rss.xml" },
+        { "name": "Callstack", "type": "markdown-index", "url": "https://www.callstack.com/blog.md", "note": "No native RSS — parsed from the blog's markdown index" },
+        { "name": "Josh W. Comeau", "type": "rss", "url": "https://www.joshwcomeau.com/rss.xml" },
+        { "name": "Kent C. Dodds", "type": "rss", "url": "https://kentcdodds.com/blog/rss.xml" }
+      ]
+    },
+    {
+      "name": "Web platform & JavaScript",
+      "feeds": [
+        { "name": "web.dev", "type": "rss", "url": "https://web.dev/feed.xml" },
+        { "name": "MDN Blog", "type": "rss", "url": "https://developer.mozilla.org/en-US/blog/rss.xml" },
+        { "name": "CSS-Tricks", "type": "rss", "url": "https://css-tricks.com/feed/" },
+        { "name": "Smashing Magazine", "type": "rss", "url": "https://www.smashingmagazine.com/feed/" },
+        { "name": "Chrome Developers", "type": "rss", "url": "https://developer.chrome.com/blog/feed.xml" },
+        { "name": "Node.js", "type": "rss", "url": "https://nodejs.org/en/feed/blog.xml" },
+        { "name": "V8", "type": "rss", "url": "https://v8.dev/blog.atom" },
+        { "name": "InfoQ", "type": "rss", "url": "https://feed.infoq.com/" }
+      ]
+    },
+    {
+      "name": "AI & Machine Learning",
+      "feeds": [
+        { "name": "Google DeepMind", "type": "rss", "url": "https://deepmind.google/blog/rss.xml" },
+        { "name": "Hugging Face", "type": "rss", "url": "https://huggingface.co/blog/feed.xml" },
+        { "name": "Lil'Log (Lilian Weng)", "type": "rss", "url": "https://lilianweng.github.io/index.xml" },
+        { "name": "The Gradient", "type": "rss", "url": "https://thegradient.pub/rss/" },
+        { "name": "Import AI", "type": "rss", "url": "https://importai.substack.com/feed" },
+        { "name": "BAIR Blog", "type": "rss", "url": "https://bair.berkeley.edu/blog/feed.xml" },
+        { "name": "Google AI", "type": "rss", "url": "https://blog.google/technology/ai/rss/" },
+        { "name": "Google Research", "type": "rss", "url": "https://research.google/blog/rss/" },
+        { "name": "arXiv cs.AI", "type": "rss", "url": "http://export.arxiv.org/rss/cs.AI" },
+        { "name": "arXiv cs.LG", "type": "arxiv", "url": "http://export.arxiv.org/api/query?search_query=cat:cs.LG&sortBy=submittedDate&sortOrder=descending&max_results=50" }
+      ]
+    },
+    {
+      "name": "Engineering & Infrastructure",
+      "feeds": [
+        { "name": "The Pragmatic Engineer", "type": "rss", "url": "https://blog.pragmaticengineer.com/rss/" },
+        { "name": "Netflix Tech Blog", "type": "rss", "url": "https://netflixtechblog.com/feed" },
+        { "name": "Meta Engineering", "type": "rss", "url": "https://engineering.fb.com/feed/" },
+        { "name": "Cloudflare", "type": "rss", "url": "https://blog.cloudflare.com/rss/" },
+        { "name": "GitHub", "type": "rss", "url": "https://github.blog/feed/" },
+        { "name": "Shopify Engineering", "type": "rss", "url": "https://shopify.engineering/blog.atom" },
+        { "name": "Stack Overflow", "type": "rss", "url": "https://stackoverflow.blog/feed/" },
+        { "name": "Lobsters", "type": "rss", "url": "https://lobste.rs/rss" },
+        { "name": "Simon Willison", "type": "rss", "url": "https://simonwillison.net/atom/everything/" },
+        { "name": "Julia Evans", "type": "rss", "url": "https://jvns.ca/atom.xml" }
+      ]
+    },
+    {
+      "name": "Security",
+      "feeds": [
+        { "name": "Krebs on Security", "type": "rss", "url": "https://krebsonsecurity.com/feed/" },
+        { "name": "Schneier on Security", "type": "rss", "url": "https://www.schneier.com/feed/atom/" },
+        { "name": "Project Zero", "type": "rss", "url": "https://googleprojectzero.blogspot.com/feeds/posts/default" }
+      ]
+    },
+    {
+      "name": "Languages & Runtimes",
+      "feeds": [
+        { "name": "Rust Blog", "type": "rss", "url": "https://blog.rust-lang.org/feed.xml" },
+        { "name": "Go Blog", "type": "rss", "url": "https://go.dev/blog/feed.atom" },
+        { "name": "Kotlin Blog", "type": "rss", "url": "https://blog.jetbrains.com/kotlin/feed/" }
+      ]
+    },
+    {
+      "name": "Video (YouTube)",
+      "feeds": [
+        { "name": "Fireship", "type": "youtube", "url": "https://www.youtube.com/@fireship" },
+        { "name": "Web Dev Simplified", "type": "youtube", "url": "https://www.youtube.com/@WebDevSimplified" },
+        { "name": "The Primeagen", "type": "youtube", "url": "https://www.youtube.com/@ThePrimeagen" },
+        { "name": "OpenAI", "type": "youtube", "url": "https://www.youtube.com/@OpenAI" },
+        { "name": "Hugging Face", "type": "youtube", "url": "https://www.youtube.com/@huggingface" },
+        { "name": "Google DeepMind", "type": "youtube", "url": "https://www.youtube.com/@GoogleDeepMind" }
+      ]
+    },
+    {
+      "name": "Music (editorial)",
+      "feeds": [
+        { "name": "Bandcamp Daily", "type": "rss", "url": "https://daily.bandcamp.com/feed" },
+        { "name": "Pitchfork", "type": "rss", "url": "https://pitchfork.com/rss/news/" }
+      ]
+    },
+    {
+      "name": "Social",
+      "feeds": [
+        { "name": "Bluesky", "type": "rss", "url": "https://bsky.app/profile/bsky.app/rss", "note": "Swap in your own profile: bsky.app/profile/<handle>/rss" },
+        { "name": "Mastodon", "type": "rss", "url": "https://mastodon.social/@Mastodon.rss", "note": "Any instance/@user.rss works" }
+      ]
+    },
+    {
+      "name": "Science & News",
+      "feeds": [
+        { "name": "Quanta Magazine", "type": "rss", "url": "https://www.quantamagazine.org/feed/" },
+        { "name": "Ars Technica", "type": "rss", "url": "https://arstechnica.com/feed/" },
+        { "name": "The Verge", "type": "rss", "url": "https://www.theverge.com/rss/index.xml" },
+        { "name": "TechCrunch", "type": "rss", "url": "https://techcrunch.com/feed/" },
+        { "name": "Axios", "type": "rss", "url": "https://www.axios.com/feeds/feed.rss" },
+        { "name": "NPR News", "type": "rss", "url": "https://feeds.npr.org/1001/rss.xml" }
+      ]
+    }
+  ]
+}

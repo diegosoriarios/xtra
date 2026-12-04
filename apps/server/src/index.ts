@@ -1,0 +1,288 @@
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { resolve } from "node:path";
+import { asc, inArray } from "drizzle-orm";
+import {
+  addSource,
+  db,
+  embedPendingItems,
+  events,
+  explainItem,
+  getProfile,
+  getTasteVector,
+  ingestAll,
+  isSourceKind,
+  items,
+  listSources,
+  loadCatalog,
+  rankByFreshness,
+  rankByVector,
+  recordEvent,
+  removeSource,
+  setSourceActive,
+  sources,
+  validateSource,
+} from "@xtra/core";
+
+const app = new Hono();
+
+app.use("/api/*", cors());
+
+async function readBody(
+  c: Context,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await c.req.json();
+    return body && typeof body === "object"
+      ? (body as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+app.get("/api/health", (c) => c.json({ ok: true }));
+
+app.get("/api/feed", (c) => {
+  const limit = Math.min(Number(c.req.query("limit") ?? 50) || 50, 200);
+
+  const taste = getTasteVector();
+  const ranked = taste
+    ? rankByVector(taste, { limit })
+    : rankByFreshness(limit);
+  const rankedByProfile = taste !== null;
+
+  const sourceNames = new Map(
+    db
+      .select({ id: sources.id, name: sources.name })
+      .from(sources)
+      .all()
+      .map((row) => [row.id, row.name]),
+  );
+
+  const feedback = new Map<
+    number,
+    { liked: boolean; disliked: boolean; saved: boolean }
+  >();
+  const feedbackRows = db
+    .select({ itemId: events.itemId, type: events.type })
+    .from(events)
+    .where(inArray(events.type, ["like", "dislike", "save"]))
+    .orderBy(asc(events.createdAt))
+    .all();
+  for (const row of feedbackRows) {
+    const state =
+      feedback.get(row.itemId) ?? {
+        liked: false,
+        disliked: false,
+        saved: false,
+      };
+    if (row.type === "like") {
+      state.liked = true;
+      state.disliked = false;
+    } else if (row.type === "dislike") {
+      state.disliked = true;
+      state.liked = false;
+    } else if (row.type === "save") {
+      state.saved = true;
+    }
+    feedback.set(row.itemId, state);
+  }
+
+  const result = ranked.map((item) => ({
+    id: item.id,
+    title: item.title,
+    url: item.url,
+    score: Number(item.score.toFixed(4)),
+    publishedAt: item.publishedAt,
+    exploration: item.exploration ?? false,
+    sourceName: item.sourceId ? (sourceNames.get(item.sourceId) ?? null) : null,
+    feedback: feedback.get(item.id) ?? {
+      liked: false,
+      disliked: false,
+      saved: false,
+    },
+  }));
+
+  return c.json({ rankedByProfile, items: result });
+});
+
+app.get("/api/items/:id", (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+  const row = db
+    .select()
+    .from(items)
+    .where(inArray(items.id, [id]))
+    .all()[0];
+  if (!row) return c.json({ error: "not found" }, 404);
+  const { embedding: _embedding, ...rest } = row;
+  return c.json({ item: rest });
+});
+
+app.get("/api/items/:id/explain", (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+  const explanation = explainItem(id);
+  if (!explanation) return c.json({ error: "not found" }, 404);
+  return c.json({ explanation });
+});
+
+app.get("/api/profile", (c) => {
+  const snapshot = getProfile();
+  return c.json({
+    profile: {
+      hasVector: snapshot.vector !== null,
+      dims: snapshot.vector?.length ?? 0,
+      weights: snapshot.weights,
+      eventCount: snapshot.eventCount,
+      updatedAt: snapshot.updatedAt,
+    },
+  });
+});
+
+app.get("/api/sources", (c) => c.json({ sources: listSources() }));
+
+app.get("/api/sources/catalog", (c) => {
+  const added = new Set(listSources().map((source) => source.url));
+  const categories = loadCatalog().map((category) => ({
+    name: category.name,
+    feeds: category.feeds.map((feed) => ({
+      ...feed,
+      added: added.has(feed.url),
+    })),
+  }));
+  return c.json({ categories });
+});
+
+app.post("/api/sources/validate", async (c) => {
+  const body = await readBody(c);
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+  const url = typeof body.url === "string" ? body.url : "";
+  const type = typeof body.type === "string" ? body.type : "rss";
+  if (!url) return c.json({ error: "url is required" }, 400);
+  const result = await validateSource(url, type);
+  return c.json(result, result.ok ? 200 : 400);
+});
+
+app.post("/api/sources", async (c) => {
+  const body = await readBody(c);
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const type = typeof body.type === "string" ? body.type : "";
+  const url = typeof body.url === "string" ? body.url.trim() : "";
+
+  if (!name || !url || !type) {
+    return c.json({ error: "name, type and url are required" }, 400);
+  }
+  if (!isSourceKind(type)) {
+    return c.json({ error: `unknown source type: ${type}` }, 400);
+  }
+  if (listSources().some((source) => source.url === url)) {
+    return c.json({ error: "a source with this URL already exists" }, 409);
+  }
+
+  const check = await validateSource(url, type);
+  if (!check.ok) {
+    return c.json(
+      { error: `could not validate feed: ${check.error ?? "unknown error"}` },
+      400,
+    );
+  }
+
+  try {
+    const source = addSource({ name, type, url });
+    return c.json({ source }, 201);
+  } catch (error) {
+    return c.json(
+      { error: error instanceof Error ? error.message : String(error) },
+      400,
+    );
+  }
+});
+
+app.patch("/api/sources/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+
+  const body = await readBody(c);
+  if (!body || typeof body.active !== "boolean") {
+    return c.json({ error: "active boolean is required" }, 400);
+  }
+
+  const source = setSourceActive(id, body.active);
+  if (!source) return c.json({ error: "not found" }, 404);
+  return c.json({ source });
+});
+
+app.delete("/api/sources/:id", (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+  const ok = removeSource(id);
+  if (!ok) return c.json({ error: "not found" }, 404);
+  return c.json({ ok: true });
+});
+
+app.post("/api/fetch", async (c) => {
+  try {
+    const summary = await ingestAll();
+    return c.json(summary);
+  } catch (error) {
+    return c.json(
+      { error: error instanceof Error ? error.message : String(error) },
+      500,
+    );
+  }
+});
+
+app.post("/api/embed", async (c) => {
+  try {
+    const summary = await embedPendingItems();
+    return c.json(summary);
+  } catch (error) {
+    return c.json(
+      { error: error instanceof Error ? error.message : String(error) },
+      500,
+    );
+  }
+});
+
+app.post("/api/events", async (c) => {
+  let body: { itemId?: unknown; type?: unknown; value?: unknown };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "invalid JSON body" }, 400);
+  }
+
+  const itemId = Number(body.itemId);
+  const type = typeof body.type === "string" ? body.type : "";
+  const rawValue = body.value === undefined ? 0 : Number(body.value);
+  const value = Number.isFinite(rawValue) ? rawValue : 0;
+
+  if (!Number.isInteger(itemId) || type.length === 0) {
+    return c.json({ error: "itemId and type are required" }, 400);
+  }
+
+  try {
+    const result = recordEvent({ itemId, type, value });
+    return c.json(result);
+  } catch (error) {
+    return c.json(
+      { error: error instanceof Error ? error.message : String(error) },
+      400,
+    );
+  }
+});
+
+const webRoot = resolve(import.meta.dirname, "../../web/dist");
+app.use("/*", serveStatic({ root: webRoot }));
+app.get("*", serveStatic({ path: resolve(webRoot, "index.html") }));
+
+const port = Number(process.env.PORT ?? 3001);
+serve({ fetch: app.fetch, port }, (info) => {
+  console.log(`Xtra server listening on http://localhost:${info.port}`);
+});
