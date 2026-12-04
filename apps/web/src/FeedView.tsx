@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  getExplanation,
+  getFeed,
+  postEvent,
+  refreshSources,
+  type EventType,
+  type Explanation,
+  type FeedItem,
+} from "./api.ts";
+
+function formatDate(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+export function FeedView() {
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [rankedByProfile, setRankedByProfile] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [openExplanation, setOpenExplanation] = useState<number | null>(null);
+  const [explanations, setExplanations] = useState<
+    Record<number, Explanation | null>
+  >({});
+
+  const load = useCallback(async () => {
+    try {
+      const feed = await getFeed();
+      setItems(feed.items);
+      setRankedByProfile(feed.rankedByProfile);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const sendEvent = useCallback(
+    async (itemId: number, type: EventType) => {
+      setBusy(`${type}:${itemId}`);
+      try {
+        await postEvent(itemId, type);
+        await load();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [load],
+  );
+
+  const toggleExplanation = useCallback(
+    async (itemId: number) => {
+      if (openExplanation === itemId) {
+        setOpenExplanation(null);
+        return;
+      }
+      setOpenExplanation(itemId);
+      if (explanations[itemId] !== undefined) return;
+      try {
+        const explanation = await getExplanation(itemId);
+        setExplanations((prev) => ({ ...prev, [itemId]: explanation }));
+      } catch {
+        setExplanations((prev) => ({ ...prev, [itemId]: null }));
+      }
+    },
+    [openExplanation, explanations],
+  );
+
+  const refresh = useCallback(async () => {
+    setBusy("refresh");
+    try {
+      const result = await refreshSources();
+      await load();
+      setError(
+        result.inserted === 0
+          ? "No new items — everything is up to date."
+          : null,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }, [load]);
+
+  const trackOpen = useCallback((itemId: number) => {
+    void postEvent(itemId, "open").catch(() => {});
+  }, []);
+
+  return (
+    <section>
+      <div className="feed-toolbar">
+        <span className="status">
+          {rankedByProfile
+            ? "Ranked by your taste profile"
+            : "Newest items — like or save something to train your profile"}
+        </span>
+        <button
+          type="button"
+          className="refresh"
+          onClick={() => void refresh()}
+          disabled={busy === "refresh"}
+        >
+          {busy === "refresh" ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+
+      {loading && <p className="muted">Loading…</p>}
+      {error && <p className="error">{error}</p>}
+
+      {!loading && items.length === 0 && (
+        <div className="empty">
+          <p>No items yet.</p>
+          <p className="muted">Add a source and hit Refresh to fetch.</p>
+        </div>
+      )}
+
+      <ul className="feed">
+        {items.map((item) => {
+          const explanation = explanations[item.id];
+          const isOpen = openExplanation === item.id;
+          return (
+            <li key={item.id} className="card">
+              <div className="card-head">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => trackOpen(item.id)}
+                >
+                  {item.title}
+                </a>
+                <span className="score">{item.score.toFixed(2)}</span>
+              </div>
+
+              <div className="meta">
+                {item.sourceName && <span>{item.sourceName}</span>}
+                {item.publishedAt && <span>{formatDate(item.publishedAt)}</span>}
+                {item.exploration && (
+                  <span className="explore-tag">explore</span>
+                )}
+              </div>
+
+              <div className="actions">
+                <button
+                  type="button"
+                  className={item.feedback.liked ? "active like" : ""}
+                  onClick={() => void sendEvent(item.id, "like")}
+                  disabled={busy === `like:${item.id}`}
+                >
+                  Like
+                </button>
+                <button
+                  type="button"
+                  className={item.feedback.saved ? "active save" : ""}
+                  onClick={() => void sendEvent(item.id, "save")}
+                  disabled={busy === `save:${item.id}`}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className={item.feedback.disliked ? "active dislike" : ""}
+                  onClick={() => void sendEvent(item.id, "dislike")}
+                  disabled={busy === `dislike:${item.id}`}
+                >
+                  Dislike
+                </button>
+                <button
+                  type="button"
+                  className="why"
+                  onClick={() => void toggleExplanation(item.id)}
+                >
+                  {isOpen ? "Hide why" : "Why?"}
+                </button>
+              </div>
+
+              {isOpen && (
+                <div className="explain">
+                  {explanation === undefined && (
+                    <p className="muted">Checking…</p>
+                  )}
+                  {explanation === null && (
+                    <p className="muted">No explanation available.</p>
+                  )}
+                  {explanation && (
+                    <>
+                      {explanation.profileSimilarity !== null && (
+                        <p>
+                          Match with your taste profile:{" "}
+                          <strong>
+                            {explanation.profileSimilarity.toFixed(2)}
+                          </strong>
+                        </p>
+                      )}
+                      {explanation.similarLiked.length > 0 ? (
+                        <div>
+                          <p className="muted">Because you liked:</p>
+                          <ul className="similar">
+                            {explanation.similarLiked.map((similar) => (
+                              <li key={similar.id}>
+                                {similar.title}{" "}
+                                <span className="muted">
+                                  ({similar.similarity.toFixed(2)})
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="muted">
+                          No liked items to compare yet — currently ranked by
+                          recency.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
