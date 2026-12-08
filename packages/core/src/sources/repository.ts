@@ -1,19 +1,19 @@
-import { count, eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { db } from "../db/index.js";
-import { items, sources } from "../db/schema.js";
+import { count, eq } from "drizzle-orm";
 import {
   isSourceKind,
   loadAllSources,
   type SourceConfig,
   type SourceKind,
 } from "../config.js";
+import { db } from "../db/index.js";
+import { items, sources } from "../db/schema.js";
 import { ingestFeed } from "../ingest/feed.js";
 import { ingestHackerNews } from "../ingest/hackernews.js";
 import { ingestMarkdownIndex } from "../ingest/markdown.js";
-import { ingestYoutube } from "../ingest/youtube.js";
 import type { NormalizedItem } from "../ingest/types.js";
+import { ingestYoutube } from "../ingest/youtube.js";
 
 export interface SourceRow {
   id: number;
@@ -186,10 +186,7 @@ export interface ValidateResult {
   error?: string;
 }
 
-async function probe(
-  type: SourceKind,
-  url: string,
-): Promise<NormalizedItem[]> {
+async function probe(type: SourceKind, url: string): Promise<NormalizedItem[]> {
   const cfg: SourceConfig = { type, name: "probe", url, active: true };
   if (type === "hackernews") return ingestHackerNews(cfg, 3);
   if (type === "markdown-index") return ingestMarkdownIndex(cfg, 3);

@@ -1,7 +1,8 @@
 import Parser from "rss-parser";
 import type { SourceConfig } from "../config.js";
-import type { NormalizedItem } from "./types.js";
 import { htmlToText } from "./extract.js";
+import { fetchWithRetry } from "./http.js";
+import type { NormalizedItem } from "./types.js";
 
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Xtra/0.1 (+local; personal feed)";
@@ -18,14 +19,17 @@ const ALT_LINK_RE =
 const CHANNEL_ID_JSON_RE = /"channelId":"(UC[\w-]{10,})"/;
 
 async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url, {
-    headers: {
-      "user-agent": USER_AGENT,
-      accept: "application/atom+xml, application/xml, text/xml, text/html",
+  const res = await fetchWithRetry(
+    url,
+    {
+      headers: {
+        "user-agent": USER_AGENT,
+        accept: "application/atom+xml, application/xml, text/xml, text/html",
+      },
+      redirect: "follow",
     },
-    redirect: "follow",
-    signal: AbortSignal.timeout(20000),
-  });
+    { timeoutMs: 20_000 },
+  );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }
@@ -74,7 +78,9 @@ export async function resolveYouTubeFeedUrl(input: string): Promise<string> {
     return `https://www.youtube.com/feeds/videos.xml?channel_id=${fromJson[1]}`;
   }
 
-  throw new Error("could not resolve a YouTube channel from that URL or handle");
+  throw new Error(
+    "could not resolve a YouTube channel from that URL or handle",
+  );
 }
 
 export async function ingestYoutube(
@@ -103,8 +109,7 @@ export async function ingestYoutube(
 
     const iso = typeof record.isoDate === "string" ? record.isoDate : null;
     const published =
-      iso ??
-      (typeof record.pubDate === "string" ? record.pubDate : null);
+      iso ?? (typeof record.pubDate === "string" ? record.pubDate : null);
     const publishedAt = published ? new Date(published) : null;
 
     items.push({

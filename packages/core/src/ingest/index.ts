@@ -1,34 +1,36 @@
+import { getActiveSources, seedSourcesIfEmpty } from "../sources/repository.js";
 import { fetchArticle } from "./extract.js";
 import { ingestFeed } from "./feed.js";
 import { ingestHackerNews } from "./hackernews.js";
 import { ingestMarkdownIndex } from "./markdown.js";
-import { ingestYoutube } from "./youtube.js";
 import { existingUrls, insertItems } from "./store.js";
-import {
-  getActiveSources,
-  seedSourcesIfEmpty,
-} from "../sources/repository.js";
 import type {
   IngestOptions,
   IngestSummary,
   NormalizedItem,
   SourceIngestResult,
 } from "./types.js";
+import { ingestYoutube } from "./youtube.js";
 
 async function extractBodies(
   list: NormalizedItem[],
   budget: number,
-): Promise<void> {
+): Promise<string[]> {
+  const failures: string[] = [];
   let remaining = budget;
   for (const item of list) {
     if (remaining <= 0) break;
     if (item.content && item.content.length > 400) continue;
     const article = await fetchArticle(item.url);
     remaining -= 1;
-    if (!article?.content) continue;
+    if (!article?.content) {
+      failures.push(`extract failed: ${item.url}`);
+      continue;
+    }
     item.content = article.content;
     if (!item.summary) item.summary = article.content.slice(0, 600);
   }
+  return failures;
 }
 
 export async function ingestAll(
@@ -59,7 +61,9 @@ export async function ingestAll(
       const known = existingUrls(normalized.map((item) => item.url));
       normalized = normalized.filter((item) => !known.has(item.url));
 
-      if (extractContent) await extractBodies(normalized, maxExtract);
+      const itemErrors = extractContent
+        ? await extractBodies(normalized, maxExtract)
+        : [];
 
       const { inserted, skipped } = insertItems(cfg.id, normalized);
       results.push({
@@ -69,6 +73,7 @@ export async function ingestAll(
         inserted,
         skipped,
         errors: [],
+        itemErrors: itemErrors.slice(0, 10),
       });
     } catch (error) {
       results.push({
@@ -78,6 +83,7 @@ export async function ingestAll(
         inserted: 0,
         skipped: 0,
         errors: [error instanceof Error ? error.message : String(error)],
+        itemErrors: [],
       });
     }
   }
@@ -87,6 +93,7 @@ export async function ingestAll(
     inserted: results.reduce((sum, r) => sum + r.inserted, 0),
     skipped: results.reduce((sum, r) => sum + r.skipped, 0),
     errorCount: results.filter((r) => r.errors.length > 0).length,
+    itemErrorCount: results.reduce((sum, r) => sum + r.itemErrors.length, 0),
     results,
   };
 }

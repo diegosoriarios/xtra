@@ -12,12 +12,13 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
     "ingest": "tsx src/ingest/cli.ts",
     "embed": "tsx src/embed/cli.ts",
     "rank": "tsx src/rank/cli.ts",
     "digest": "tsx src/digest/cli.ts",
     "db:generate": "drizzle-kit generate",
-    "db:push": "drizzle-kit push"
+    "db:init": "tsx src/db/cli.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.0.0",

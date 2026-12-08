@@ -1,4 +1,5 @@
 import type { SourceConfig } from "../config.js";
+import { fetchWithRetry } from "./http.js";
 import type { NormalizedItem } from "./types.js";
 
 const USER_AGENT =
@@ -7,11 +8,7 @@ const USER_AGENT =
 const LINE_PATTERN =
   /^\s*-\s*\[(.+?)\]\((https?:\/\/[^\s)]+)\)\s*\(([^,]+),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\)\s*:?\s*(.*)$/;
 
-function parseDate(
-  month: string,
-  day: string,
-  year: string,
-): Date | null {
+function parseDate(month: string, day: string, year: string): Date | null {
   const m = Number(month);
   const d = Number(day);
   const y = Number(year);
@@ -24,14 +21,17 @@ export async function ingestMarkdownIndex(
   source: SourceConfig,
   limit: number,
 ): Promise<NormalizedItem[]> {
-  const res = await fetch(source.url, {
-    headers: {
-      "user-agent": USER_AGENT,
-      accept: "text/markdown, text/plain, */*",
+  const res = await fetchWithRetry(
+    source.url,
+    {
+      headers: {
+        "user-agent": USER_AGENT,
+        accept: "text/markdown, text/plain, */*",
+      },
+      redirect: "follow",
     },
-    redirect: "follow",
-    signal: AbortSignal.timeout(20000),
-  });
+    { timeoutMs: 20_000 },
+  );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
   const text = await res.text();

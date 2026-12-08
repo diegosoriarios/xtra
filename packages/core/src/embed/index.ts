@@ -1,4 +1,7 @@
-import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import {
+  type FeatureExtractionPipeline,
+  pipeline,
+} from "@huggingface/transformers";
 
 const MODEL = process.env.XTRA_EMBED_MODEL ?? "Xenova/all-MiniLM-L6-v2";
 

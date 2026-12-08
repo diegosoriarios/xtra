@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  type EventType,
+  type Explanation,
+  type FeedItem,
   getExplanation,
   getFeed,
   postEvent,
   refreshSources,
-  type EventType,
-  type Explanation,
-  type FeedItem,
 } from "./api.ts";
 
 function formatDate(value: string | null): string {
@@ -20,18 +20,22 @@ export function FeedView() {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [rankedByProfile, setRankedByProfile] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exhausted, setExhausted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [openExplanation, setOpenExplanation] = useState<number | null>(null);
   const [explanations, setExplanations] = useState<
     Record<number, Explanation | null>
   >({});
+  const openedRef = useRef<{ id: number; at: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
       const feed = await getFeed();
       setItems(feed.items);
       setRankedByProfile(feed.rankedByProfile);
+      setExhausted(feed.items.length === 0);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -39,6 +43,26 @@ export function FeedView() {
       setLoading(false);
     }
   }, []);
+
+  const loadMore = useCallback(async () => {
+    setLoadingMore(true);
+    try {
+      const feed = await getFeed(
+        50,
+        items.map((item) => item.id),
+      );
+      setItems((prev) => {
+        const known = new Set(prev.map((item) => item.id));
+        return [...prev, ...feed.items.filter((item) => !known.has(item.id))];
+      });
+      if (feed.items.length === 0) setExhausted(true);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [items]);
 
   useEffect(() => {
     void load();
@@ -96,6 +120,30 @@ export function FeedView() {
 
   const trackOpen = useCallback((itemId: number) => {
     void postEvent(itemId, "open").catch(() => {});
+    void postEvent(itemId, "seen").catch(() => {});
+    openedRef.current = { id: itemId, at: Date.now() };
+  }, []);
+
+  useEffect(() => {
+    const flushDwell = () => {
+      const opened = openedRef.current;
+      if (!opened) return;
+      openedRef.current = null;
+      const seconds = Math.round((Date.now() - opened.at) / 1000);
+      if (seconds < 2) return;
+      void postEvent(opened.id, "dwell", Math.min(seconds, 600)).catch(
+        () => {},
+      );
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") flushDwell();
+    };
+    window.addEventListener("focus", flushDwell);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", flushDwell);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   return (
@@ -146,7 +194,9 @@ export function FeedView() {
 
               <div className="meta">
                 {item.sourceName && <span>{item.sourceName}</span>}
-                {item.publishedAt && <span>{formatDate(item.publishedAt)}</span>}
+                {item.publishedAt && (
+                  <span>{formatDate(item.publishedAt)}</span>
+                )}
                 {item.exploration && (
                   <span className="explore-tag">explore</span>
                 )}
@@ -232,6 +282,24 @@ export function FeedView() {
           );
         })}
       </ul>
+
+      {!loading && items.length > 0 && (
+        <div className="load-more">
+          <button
+            type="button"
+            className="refresh"
+            onClick={() => void loadMore()}
+            disabled={loadingMore || exhausted}
+          >
+            {exhausted
+              ? "No more items"
+              : loadingMore
+                ? "Loading…"
+                : "Load more"}
+          </button>
+          <span className="muted small">{items.length} shown</span>
+        </div>
+      )}
     </section>
   );
 }

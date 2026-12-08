@@ -10,13 +10,29 @@
     "dev": "pnpm --parallel --filter @xtra/server --filter @xtra/web dev",
     "dev:server": "pnpm --filter @xtra/server dev",
     "dev:web": "pnpm --filter @xtra/web dev",
+    "dev:mobile": "pnpm --filter @xtra/mobile start",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format --check .",
+    "check": "biome check .",
     "db:generate": "pnpm --filter @xtra/core db:generate",
-    "db:push": "pnpm --filter @xtra/core db:push",
+    "db:init": "pnpm --filter @xtra/core db:init",
     "ingest": "pnpm --filter @xtra/core ingest",
     "embed": "pnpm --filter @xtra/core embed",
     "rank": "pnpm --filter @xtra/core rank",
-    "digest": "pnpm --filter @xtra/core digest"
+    "digest": "pnpm --filter @xtra/core digest",
+    "pair": "pnpm --filter @xtra/server run pair",
+    "api:token": "pnpm --filter @xtra/server run token",
+    "mobile:build:dev": "pnpm --filter @xtra/mobile build:dev",
+    "mobile:build:android": "pnpm --filter @xtra/mobile build:android",
+    "mobile:build:ios": "pnpm --filter @xtra/mobile build:ios",
+    "eas:login": "pnpm --filter @xtra/mobile run eas:login",
+    "eas:init": "pnpm --filter @xtra/mobile run eas:init"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10"
   }
 }

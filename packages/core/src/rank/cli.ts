@@ -3,9 +3,9 @@ import { getTasteVector } from "../profile/index.js";
 import {
   averageVector,
   getVectorsByIds,
+  type RankedItem,
   rankByFreshness,
   rankByVector,
-  type RankedItem,
 } from "./index.js";
 
 interface Args {
@@ -44,7 +44,9 @@ function print(items: RankedItem[], label: string): void {
   items.forEach((item, index) => {
     const score = item.score.toFixed(3);
     const tag = item.exploration ? " (explore)" : "";
-    console.log(`${String(index + 1).padStart(2)}. [${score}] ${item.title}${tag}`);
+    console.log(
+      `${String(index + 1).padStart(2)}. [${score}] ${item.title}${tag}`,
+    );
     console.log(`    ${item.url}`);
   });
 }

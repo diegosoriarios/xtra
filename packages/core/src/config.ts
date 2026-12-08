@@ -5,7 +5,6 @@ export type SourceKind =
   | "rss"
   | "hackernews"
   | "arxiv"
-  | "reddit"
   | "markdown-index"
   | "youtube";
 
@@ -13,7 +12,6 @@ const SOURCE_KINDS: SourceKind[] = [
   "rss",
   "hackernews",
   "arxiv",
-  "reddit",
   "markdown-index",
   "youtube",
 ];

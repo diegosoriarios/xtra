@@ -2,7 +2,7 @@ import { desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { events, items } from "../db/schema.js";
 import { bufferToVector } from "../embed/store.js";
-import { getTasteVector } from "../profile/index.js";
+import { getSourceAffinities, getTasteVector } from "../profile/index.js";
 
 export interface RankedItem {
   id: number;
@@ -19,6 +19,7 @@ export interface RankOptions {
   exclude?: Set<number>;
   alpha?: number;
   beta?: number;
+  gamma?: number;
   mmrLambda?: number;
   exploreFraction?: number;
   now?: Date;
@@ -120,6 +121,7 @@ export function rankByVector(
   const exclude = options.exclude ?? new Set<number>();
   const alpha = options.alpha ?? 1;
   const beta = options.beta ?? 0.2;
+  const gamma = options.gamma ?? 0.15;
   const mmrLambda = options.mmrLambda ?? 0.7;
   const exploreFraction = options.exploreFraction ?? 0.1;
   const now = options.now ?? new Date();
@@ -138,12 +140,15 @@ export function rankByVector(
     .where(isNotNull(items.embedding))
     .all();
 
+  const affinities = getSourceAffinities(now);
+
   const candidates: Candidate[] = [];
   for (const row of rows) {
     if (exclude.has(row.id) || !row.embedding) continue;
     const vector = bufferToVector(row.embedding);
     const similarity = cosine(taste, vector);
     const freshness = freshnessScore(row.publishedAt ?? row.fetchedAt, now);
+    const sourcePrior = row.sourceId ? (affinities.get(row.sourceId) ?? 0) : 0;
     candidates.push({
       id: row.id,
       title: row.title,
@@ -151,7 +156,7 @@ export function rankByVector(
       sourceId: row.sourceId,
       publishedAt: row.publishedAt,
       vector,
-      relevance: alpha * similarity + beta * freshness,
+      relevance: alpha * similarity + beta * freshness + gamma * sourcePrior,
       norm: 0,
     });
   }
@@ -237,7 +242,10 @@ export function rankByVector(
   }));
 }
 
-export function rankByFreshness(limit = 20): RankedItem[] {
+export function rankByFreshness(
+  limit = 20,
+  exclude: Set<number> = new Set(),
+): RankedItem[] {
   const rows = db
     .select({
       id: items.id,
@@ -248,10 +256,13 @@ export function rankByFreshness(limit = 20): RankedItem[] {
     })
     .from(items)
     .orderBy(desc(items.publishedAt), desc(items.fetchedAt))
-    .limit(limit)
+    .limit(limit + exclude.size)
     .all();
 
-  return rows.map((row) => ({ ...row, score: 0 }));
+  return rows
+    .filter((row) => !exclude.has(row.id))
+    .slice(0, limit)
+    .map((row) => ({ ...row, score: 0 }));
 }
 
 export interface Explanation {

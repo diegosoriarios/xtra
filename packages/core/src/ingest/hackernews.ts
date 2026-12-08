@@ -1,6 +1,7 @@
 import type { SourceConfig } from "../config.js";
-import type { NormalizedItem } from "./types.js";
 import { htmlToText } from "./extract.js";
+import { fetchWithRetry, mapWithConcurrency } from "./http.js";
+import type { NormalizedItem } from "./types.js";
 
 interface HnItem {
   id: number;
@@ -16,12 +17,15 @@ interface HnItem {
 
 const USER_AGENT = "Xtra/0.1 (+local; personal feed)";
 
+const FETCH_CONCURRENCY = 6;
+
 async function getJson<T>(url: string): Promise<T | null> {
   try {
-    const res = await fetch(url, {
-      headers: { "user-agent": USER_AGENT },
-      signal: AbortSignal.timeout(10000),
-    });
+    const res = await fetchWithRetry(
+      url,
+      { headers: { "user-agent": USER_AGENT } },
+      { timeoutMs: 10_000, retries: 1 },
+    );
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -37,8 +41,10 @@ export async function ingestHackerNews(
   const ids = await getJson<number[]>(`${base}/topstories.json`);
   if (!Array.isArray(ids)) throw new Error("could not load topstories");
 
-  const details = await Promise.all(
-    ids.slice(0, count).map((id) => getJson<HnItem>(`${base}/item/${id}.json`)),
+  const details = await mapWithConcurrency(
+    ids.slice(0, count),
+    FETCH_CONCURRENCY,
+    (id) => getJson<HnItem>(`${base}/item/${id}.json`),
   );
 
   const normalized: NormalizedItem[] = [];

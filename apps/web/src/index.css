@@ -160,7 +160,9 @@ body {
   font: inherit;
   font-size: 0.8rem;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
 }
 
 .actions button:hover:not(:disabled) {
@@ -390,7 +392,9 @@ body {
   position: relative;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .switch .knob {
@@ -401,7 +405,9 @@ body {
   height: 16px;
   border-radius: 50%;
   background: var(--muted);
-  transition: transform 0.15s, background 0.15s;
+  transition:
+    transform 0.15s,
+    background 0.15s;
 }
 
 .switch.on {
@@ -544,6 +550,14 @@ body {
 .notice {
   color: var(--like);
   font-size: 0.85rem;
+}
+
+.load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem 0 0.5rem;
 }
 
 @media (max-width: 640px) {

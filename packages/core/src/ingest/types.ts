@@ -14,6 +14,7 @@ export interface SourceIngestResult {
   inserted: number;
   skipped: number;
   errors: string[];
+  itemErrors: string[];
 }
 
 export interface IngestOptions {
@@ -28,5 +29,6 @@ export interface IngestSummary {
   inserted: number;
   skipped: number;
   errorCount: number;
+  itemErrorCount: number;
   results: SourceIngestResult[];
 }

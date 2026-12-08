@@ -32,9 +32,7 @@ function buildText(item: {
   return parts.join("\n\n").trim();
 }
 
-export async function embedPendingItems(
-  batchSize = 16,
-): Promise<EmbedSummary> {
+export async function embedPendingItems(batchSize = 16): Promise<EmbedSummary> {
   const pending = db
     .select({
       id: items.id,

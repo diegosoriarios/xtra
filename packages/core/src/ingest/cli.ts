@@ -11,6 +11,7 @@ console.log(
       inserted: summary.inserted,
       skipped: summary.skipped,
       errorCount: summary.errorCount,
+      itemErrorCount: summary.itemErrorCount,
       results: summary.results,
     },
     null,

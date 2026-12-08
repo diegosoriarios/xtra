@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getTasteVector } from "../profile/index.js";
 import {
+  type RankedItem,
   rankByFreshness,
   rankByVector,
-  type RankedItem,
 } from "../rank/index.js";
 
 export interface DigestOptions {
@@ -35,9 +35,10 @@ function renderRows(items: RankedItem[]): string {
       const badge = item.exploration
         ? '<span class="badge explore">explore</span>'
         : "";
-      const score = item.score > 0
-        ? `<span class="score">${item.score.toFixed(2)}</span>`
-        : "";
+      const score =
+        item.score > 0
+          ? `<span class="score">${item.score.toFixed(2)}</span>`
+          : "";
       return `      <li>
         <span class="index">${index + 1}</span>
         <a href="${escapeHtml(item.url)}">${escapeHtml(item.title)}</a>

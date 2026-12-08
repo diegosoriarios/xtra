@@ -10,6 +10,7 @@ export const EVENT_WEIGHTS = {
   read: 0.5,
   open: 0.3,
   dwell: 0.5,
+  seen: 0,
 } as const;
 
 export type EventType = keyof typeof EVENT_WEIGHTS;
@@ -18,6 +19,14 @@ const EVENT_TYPES = new Set<string>(Object.keys(EVENT_WEIGHTS));
 
 export function isEventType(value: string): value is EventType {
   return EVENT_TYPES.has(value);
+}
+
+const DAY_MS = 86_400_000;
+const PROFILE_HALF_LIFE_DAYS = 30;
+
+export function decayFactor(createdAt: Date, now = new Date()): number {
+  const ageDays = Math.max(0, (now.getTime() - createdAt.getTime()) / DAY_MS);
+  return 0.5 ** (ageDays / PROFILE_HALF_LIFE_DAYS);
 }
 
 export function eventWeight(type: string, value: number): number {
@@ -56,11 +65,12 @@ function normalize(vector: Float32Array): number {
   return norm;
 }
 
-export function recomputeProfile(): ProfileSnapshot {
+export function recomputeProfile(now = new Date()): ProfileSnapshot {
   const rows = db
     .select({
       type: events.type,
       value: events.value,
+      createdAt: events.createdAt,
       embedding: items.embedding,
     })
     .from(events)
@@ -73,7 +83,8 @@ export function recomputeProfile(): ProfileSnapshot {
 
   for (const row of rows) {
     if (!row.embedding) continue;
-    const weight = eventWeight(row.type, row.value);
+    const weight =
+      eventWeight(row.type, row.value) * decayFactor(row.createdAt, now);
     if (weight === 0) continue;
     const vector = bufferToVector(row.embedding);
     dim = vector.length;
@@ -97,14 +108,20 @@ export function recomputeProfile(): ProfileSnapshot {
     db.select({ value: count() }).from(events).all()[0]?.value ?? 0;
   const updatedAt = new Date();
   const weightsJson = JSON.stringify(EVENT_WEIGHTS);
-  const hasSignal = vector !== null && vector.some((value) => value !== 0);
+  const hasSignal = vector?.some((value) => value !== 0) ?? false;
   const blob = hasSignal && vector ? vectorToBuffer(vector) : null;
 
   db.insert(profile)
-    .values({ id: 1, vector: blob, weights: weightsJson, updatedAt })
+    .values({
+      id: 1,
+      vector: blob,
+      weights: weightsJson,
+      contributors,
+      updatedAt,
+    })
     .onConflictDoUpdate({
       target: profile.id,
-      set: { vector: blob, weights: weightsJson, updatedAt },
+      set: { vector: blob, weights: weightsJson, contributors, updatedAt },
     })
     .run();
 
@@ -138,13 +155,41 @@ export function getProfile(): ProfileSnapshot {
       ? (JSON.parse(row.weights) as Record<string, number>)
       : EVENT_WEIGHTS,
     eventCount,
-    contributors: 0,
+    contributors: row.contributors,
     updatedAt: row.updatedAt,
   };
 }
 
 export function getTasteVector(): Float32Array | null {
   return getProfile().vector;
+}
+
+export function getSourceAffinities(now = new Date()): Map<number, number> {
+  const rows = db
+    .select({
+      sourceId: items.sourceId,
+      type: events.type,
+      value: events.value,
+      createdAt: events.createdAt,
+    })
+    .from(events)
+    .innerJoin(items, eq(events.itemId, items.id))
+    .all();
+
+  const raw = new Map<number, number>();
+  for (const row of rows) {
+    if (row.sourceId === null) continue;
+    const weight =
+      eventWeight(row.type, row.value) * decayFactor(row.createdAt, now);
+    if (weight === 0) continue;
+    raw.set(row.sourceId, (raw.get(row.sourceId) ?? 0) + weight);
+  }
+
+  const affinities = new Map<number, number>();
+  for (const [sourceId, value] of raw) {
+    affinities.set(sourceId, value / (1 + Math.abs(value)));
+  }
+  return affinities;
 }
 
 export interface RecordEventInput {

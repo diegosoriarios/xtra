@@ -1,31 +1,7 @@
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { items, sources, type NewItem } from "../db/schema.js";
-import type { SourceConfig } from "../config.js";
+import { items, type NewItem } from "../db/schema.js";
 import type { NormalizedItem } from "./types.js";
-
-export function syncSources(configs: SourceConfig[]): Map<string, number> {
-  const ids = new Map<string, number>();
-  for (const cfg of configs) {
-    const existing = db
-      .select({ id: sources.id })
-      .from(sources)
-      .where(eq(sources.url, cfg.url))
-      .all()[0];
-
-    if (existing) {
-      ids.set(cfg.url, existing.id);
-      continue;
-    }
-
-    const result = db
-      .insert(sources)
-      .values({ type: cfg.type, url: cfg.url, name: cfg.name, active: true })
-      .run();
-    ids.set(cfg.url, Number(result.lastInsertRowid));
-  }
-  return ids;
-}
 
 export function existingUrls(urls: string[]): Set<string> {
   if (urls.length === 0) return new Set();

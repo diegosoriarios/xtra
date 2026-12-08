@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addSource,
+  type CatalogCategory,
+  type CatalogFeed,
   getCatalog,
   getSources,
   removeSource,
-  setSourceActive,
-  type CatalogCategory,
-  type CatalogFeed,
   type SourceRow,
   type SourceType,
+  setSourceActive,
 } from "./api.ts";
 
 const TYPE_LABELS: Record<SourceType, string> = {
@@ -109,7 +109,9 @@ export function SourcesView() {
       setNotice(null);
       try {
         const source = await addSource(form);
-        setNotice(`Added "${source.name}". Hit Refresh on the Feed to pull it.`);
+        setNotice(
+          `Added "${source.name}". Hit Refresh on the Feed to pull it.`,
+        );
         setForm({ name: "", type: "rss", url: "" });
         await load();
       } catch (e) {
@@ -152,7 +154,10 @@ export function SourcesView() {
 
       <ul className="source-list">
         {sources.map((source) => (
-          <li key={source.id} className={source.active ? "source-row" : "source-row off"}>
+          <li
+            key={source.id}
+            className={source.active ? "source-row" : "source-row off"}
+          >
             <div className="source-main">
               <div className="source-title">
                 <span className="source-name">{source.name}</span>
@@ -245,9 +250,7 @@ export function SourcesView() {
                     <span className="feed-name">{feed.name}</span>
                     <TypeBadge type={feed.type} />
                   </div>
-                  {feed.note && (
-                    <p className="muted small">{feed.note}</p>
-                  )}
+                  {feed.note && <p className="muted small">{feed.note}</p>}
                   <button
                     type="button"
                     className={feed.added ? "added" : ""}
