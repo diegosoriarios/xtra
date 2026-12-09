@@ -82,10 +82,50 @@
       ]
     },
     {
-      "name": "Music (editorial)",
+      "name": "Music",
       "feeds": [
         { "name": "Bandcamp Daily", "type": "rss", "url": "https://daily.bandcamp.com/feed" },
-        { "name": "Pitchfork", "type": "rss", "url": "https://pitchfork.com/rss/news/" }
+        { "name": "Pitchfork", "type": "rss", "url": "https://pitchfork.com/rss/news/" },
+        { "name": "Pitchfork Reviews", "type": "rss", "url": "https://pitchfork.com/rss/reviews/albums/best/new/" },
+        { "name": "NPR Tiny Desk", "type": "rss", "url": "https://www.npr.org/rss/podcast.php?id=510289" },
+        { "name": "KEXP", "type": "rss", "url": "https://www.kexp.org/feed/" },
+        { "name": "Stereogum", "type": "rss", "url": "https://www.stereogum.com/feed/" }
+      ]
+    },
+    {
+      "name": "Movies & TV",
+      "feeds": [
+        { "name": "Letterboxd", "type": "rss", "url": "https://letterboxd.com/films/rss/", "note": "Replace with your username: letterboxd.com/<user>/rss/" },
+        { "name": "Roger Ebert", "type": "rss", "url": "https://www.rogerebert.com/feed" },
+        { "name": "IndieWire", "type": "rss", "url": "https://www.indiewire.com/feed/" },
+        { "name": "The Film Stage", "type": "rss", "url": "https://thefilmstage.com/feed/" },
+        { "name": "AV Club", "type": "rss", "url": "https://www.avclub.com/rss" },
+        { "name": "Cinephilia & Obsession", "type": "rss", "url": "https://cinephiliaandobsession.com/feed/" }
+      ]
+    },
+    {
+      "name": "Podcasts",
+      "feeds": [
+        { "name": "99% Invisible", "type": "rss", "url": "https://feeds.simplecast.com/BqAh2EGk" },
+        { "name": "Reply All", "type": "rss", "url": "https://feeds.simplecast.com/tTA1C1mO" },
+        { "name": "Syntax", "type": "rss", "url": "https://feeds.simplecast.com/a2Fk0H2k" },
+        { "name": "JS Party", "type": "rss", "url": "https://changelog.com/jsparty/feed" },
+        { "name": "The Changelog", "type": "rss", "url": "https://changelog.com/podcast/feed" },
+        { "name": "Software Engineering Daily", "type": "rss", "url": "https://softwareengineeringdaily.com/feed/podcast/" },
+        { "name": "Accidental Tech Podcast", "type": "rss", "url": "https://atp.fm/rss" },
+        { "name": "Core Intuition", "type": "rss", "url": "https://coreint.org/podcast.xml" }
+      ]
+    },
+    {
+      "name": "Newsletters & Substack",
+      "feeds": [
+        { "name": "Platformer", "type": "rss", "url": "https://www.platformer.news/feed/" },
+        { "name": "Stratechery", "type": "rss", "url": "https://stratechery.com/feed/" },
+        { "name": "The Pragmatic Engineer", "type": "rss", "url": "https://newsletter.pragmaticengineer.com/feed" },
+        { "name": "TLDR", "type": "rss", "url": "https://tldr.tech/feed" },
+        { "name": "Bytes", "type": "rss", "url": "https://bytes.dev/rss" },
+        { "name": "This Week in React", "type": "rss", "url": "https://thisweekinreact.com/rss.xml" },
+        { "name": "Frontend Focus", "type": "rss", "url": "https://cprss.s3.amazonaws.com/frontendfoc.us.xml" }
       ]
     },
     {

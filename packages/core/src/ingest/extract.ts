@@ -16,7 +16,7 @@ export function htmlToText(html: string | null | undefined): string {
 export async function fetchArticle(
   url: string,
   timeoutMs = 8000,
-): Promise<{ content: string; title?: string } | null> {
+): Promise<{ content: string; contentHtml?: string; title?: string } | null> {
   if (!/^https?:\/\//i.test(url)) return null;
   try {
     const res = await fetchWithRetry(
@@ -42,6 +42,7 @@ export async function fetchArticle(
 
     return {
       content: article.textContent.replace(/\s+/g, " ").trim(),
+      contentHtml: article.content ?? undefined,
       title: article.title ?? undefined,
     };
   } catch {

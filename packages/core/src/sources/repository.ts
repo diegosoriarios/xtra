@@ -22,10 +22,12 @@ export interface SourceRow {
   url: string;
   active: boolean;
   itemCount: number;
+  category: string | null;
 }
 
 export interface ActiveSource extends SourceConfig {
   id: number;
+  category: string | null;
 }
 
 export interface CatalogFeed {
@@ -55,6 +57,20 @@ export function loadCatalog(filePath: string = catalogPath): CatalogCategory[] {
   return parsed.categories;
 }
 
+function findCategoryForUrl(url: string): string | null {
+  const categories = loadCatalog();
+  const normalizedUrl = url.trim().replace(/\/+$/, "").toLowerCase();
+  for (const category of categories) {
+    for (const feed of category.feeds) {
+      const feedUrl = feed.url.trim().replace(/\/+$/, "").toLowerCase();
+      if (feedUrl === normalizedUrl) {
+        return category.name;
+      }
+    }
+  }
+  return null;
+}
+
 export function seedSourcesIfEmpty(
   configs: SourceConfig[] = loadAllSources(),
 ): void {
@@ -63,12 +79,14 @@ export function seedSourcesIfEmpty(
   if (existing > 0) return;
 
   for (const cfg of configs) {
+    const category = findCategoryForUrl(cfg.url);
     db.insert(sources)
       .values({
         type: cfg.type,
         name: cfg.name,
         url: cfg.url,
         active: cfg.active,
+        category,
       })
       .onConflictDoNothing()
       .run();
@@ -83,6 +101,7 @@ export function listSources(): SourceRow[] {
       type: sources.type,
       url: sources.url,
       active: sources.active,
+      category: sources.category,
       itemCount: count(items.id),
     })
     .from(sources)
@@ -98,6 +117,7 @@ export function listSources(): SourceRow[] {
     url: row.url,
     active: Boolean(row.active),
     itemCount: Number(row.itemCount),
+    category: row.category ?? null,
   }));
 }
 
@@ -109,6 +129,7 @@ export function getActiveSources(): ActiveSource[] {
       name: sources.name,
       url: sources.url,
       active: sources.active,
+      category: sources.category,
     })
     .from(sources)
     .where(eq(sources.active, true))
@@ -120,6 +141,7 @@ export function getActiveSources(): ActiveSource[] {
       name: row.name,
       url: row.url,
       active: true,
+      category: row.category ?? null,
     }));
 }
 
@@ -128,10 +150,22 @@ export function setSourceActive(id: number, active: boolean): SourceRow | null {
   return listSources().find((row) => row.id === id) ?? null;
 }
 
+export function setSourceCategory(
+  id: number,
+  category: string | null,
+): SourceRow | null {
+  db.update(sources)
+    .set({ category: category?.trim() || null })
+    .where(eq(sources.id, id))
+    .run();
+  return listSources().find((row) => row.id === id) ?? null;
+}
+
 export interface AddSourceInput {
   name: string;
   type: string;
   url: string;
+  category?: string | null;
 }
 
 export function addSource(input: AddSourceInput): SourceRow {
@@ -151,9 +185,11 @@ export function addSource(input: AddSourceInput): SourceRow {
     .all()[0];
   if (existing) throw new Error("a source with this URL already exists");
 
+  const category = input.category?.trim() || findCategoryForUrl(url);
+
   const result = db
     .insert(sources)
-    .values({ name, type: input.type, url, active: true })
+    .values({ name, type: input.type, url, active: true, category })
     .run();
 
   const id = Number(result.lastInsertRowid);
@@ -164,6 +200,7 @@ export function addSource(input: AddSourceInput): SourceRow {
     url,
     active: true,
     itemCount: 0,
+    category,
   };
 }
 

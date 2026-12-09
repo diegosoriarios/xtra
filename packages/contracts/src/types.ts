@@ -14,6 +14,14 @@ export type SourceType =
   | "markdown-index"
   | "youtube";
 
+export type ImportFormat =
+  | "json"
+  | "opml"
+  | "pocket"
+  | "instapaper"
+  | "readwise"
+  | "bookmarks";
+
 export interface Health {
   ok: boolean;
   name?: string;
@@ -35,6 +43,7 @@ export interface FeedItem {
   publishedAt: string | null;
   exploration: boolean;
   sourceName: string | null;
+  sourceCategory: string | null;
   feedback: Feedback;
 }
 
@@ -54,6 +63,32 @@ export interface Explanation {
   rankedByProfile: boolean;
   profileSimilarity: number | null;
   similarLiked: SimilarLiked[];
+  // Enhanced explanation fields
+  category: string | null;
+  sourceName: string | null;
+  sourceAffinity: number | null;
+  freshnessScore: number | null;
+  freshnessAgeDays: number | null;
+  explorationReason: string | null;
+}
+
+export interface DiscoveryItem {
+  id: number;
+  title: string;
+  url: string;
+  sourceId: number | null;
+  sourceName: string | null;
+  category: string | null;
+  publishedAt: string | null;
+  score: number;
+  reason: string;
+  feedback: Feedback;
+}
+
+export interface Discovery {
+  items: DiscoveryItem[];
+  categoryEngagement: Record<string, number>;
+  underrepresentedCategories: string[];
 }
 
 export interface ItemDetail {
@@ -65,7 +100,16 @@ export interface ItemDetail {
   publishedAt: string | null;
   summary: string | null;
   content: string | null;
+  contentHtml: string | null;
   fetchedAt: string;
+}
+
+export interface ReaderContent {
+  id: number;
+  url: string;
+  title: string;
+  author: string | null;
+  contentHtml: string | null;
 }
 
 export interface ProfileSnapshot {
@@ -75,6 +119,36 @@ export interface ProfileSnapshot {
   eventCount: number;
   contributors: number;
   updatedAt: string | null;
+}
+
+export interface CategoryEngagement {
+  category: string;
+  score: number;
+  itemCount: number;
+}
+
+export interface SourceAffinity {
+  sourceId: number;
+  sourceName: string;
+  affinity: number;
+  eventCount: number;
+}
+
+export interface EventBreakdown {
+  type: string;
+  count: number;
+  weight: number;
+}
+
+export interface DetailedProfile {
+  hasVector: boolean;
+  dims: number;
+  eventCount: number;
+  contributors: number;
+  updatedAt: string | null;
+  categoryEngagement: CategoryEngagement[];
+  sourceAffinities: SourceAffinity[];
+  eventBreakdown: EventBreakdown[];
 }
 
 export interface RecordEventInput {
@@ -111,6 +185,7 @@ export interface SourceRow {
   url: string;
   active: boolean;
   itemCount: number;
+  category: string | null;
 }
 
 export interface CatalogFeed {
@@ -161,4 +236,57 @@ export interface EmbedSummary {
   pending: number;
   embedded: number;
   dimensions: number;
+}
+
+export interface ExportResult {
+  path: string;
+  sourceCount: number;
+  itemCount: number;
+  eventCount: number;
+}
+
+export interface ImportResult {
+  sourcesInserted: number;
+  itemsInserted: number;
+  eventsInserted: number;
+  skipped: number;
+  embedded?: number;
+}
+
+export interface SearchResult {
+  id: number;
+  url: string;
+  title: string;
+  sourceName: string | null;
+  publishedAt: string | null;
+  summary: string | null;
+  rank: number;
+}
+
+export type BlockRuleType = "keyword" | "source" | "author";
+
+export interface BlockRule {
+  id: number;
+  type: BlockRuleType;
+  pattern: string;
+  createdAt: string;
+}
+
+export interface AddBlockRuleInput {
+  type: BlockRuleType;
+  pattern: string;
+}
+
+export interface OnboardingStatus {
+  completed: boolean;
+}
+
+export interface OnboardingInput {
+  selectedCategories: string[];
+}
+
+export interface OnboardingResult {
+  sourcesAdded: number;
+  profileSeeded: boolean;
+  onboardingCompleted: boolean;
 }

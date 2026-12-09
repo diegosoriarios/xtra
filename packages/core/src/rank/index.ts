@@ -1,6 +1,7 @@
 import { desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { filterBlockedItemIds } from "../block/index.js";
 import { db } from "../db/index.js";
-import { events, items } from "../db/schema.js";
+import { events, items, sources } from "../db/schema.js";
 import { bufferToVector } from "../embed/store.js";
 import { getSourceAffinities, getTasteVector } from "../profile/index.js";
 
@@ -119,6 +120,8 @@ export function rankByVector(
 ): RankedItem[] {
   const limit = options.limit ?? 20;
   const exclude = options.exclude ?? new Set<number>();
+  const blockedIds = filterBlockedItemIds();
+  for (const id of blockedIds) exclude.add(id);
   const alpha = options.alpha ?? 1;
   const beta = options.beta ?? 0.2;
   const gamma = options.gamma ?? 0.15;
@@ -246,6 +249,8 @@ export function rankByFreshness(
   limit = 20,
   exclude: Set<number> = new Set(),
 ): RankedItem[] {
+  const blockedIds = filterBlockedItemIds();
+  for (const id of blockedIds) exclude.add(id);
   const rows = db
     .select({
       id: items.id,
@@ -270,11 +275,23 @@ export interface Explanation {
   rankedByProfile: boolean;
   profileSimilarity: number | null;
   similarLiked: Array<{ id: number; title: string; similarity: number }>;
+  // Enhanced explanation fields
+  category: string | null;
+  sourceName: string | null;
+  sourceAffinity: number | null;
+  freshnessScore: number | null;
+  freshnessAgeDays: number | null;
+  explorationReason: string | null;
 }
 
 export function explainItem(itemId: number): Explanation | null {
   const target = db
-    .select({ embedding: items.embedding })
+    .select({
+      embedding: items.embedding,
+      sourceId: items.sourceId,
+      publishedAt: items.publishedAt,
+      fetchedAt: items.fetchedAt,
+    })
     .from(items)
     .where(eq(items.id, itemId))
     .all()[0];
@@ -287,6 +304,41 @@ export function explainItem(itemId: number): Explanation | null {
   const profileVector = getTasteVector();
   const profileSimilarity =
     targetVector && profileVector ? cosine(profileVector, targetVector) : null;
+
+  // Get source info
+  const sourceInfo = target.sourceId
+    ? db
+        .select({ name: sources.name, category: sources.category })
+        .from(sources)
+        .where(eq(sources.id, target.sourceId))
+        .all()[0]
+    : null;
+
+  const sourceName = sourceInfo?.name ?? null;
+  const category = sourceInfo?.category ?? null;
+
+  // Calculate source affinity
+  const affinities = getSourceAffinities();
+  const sourceAffinity = target.sourceId
+    ? (affinities.get(target.sourceId) ?? null)
+    : null;
+
+  // Calculate freshness
+  const freshnessDate = target.publishedAt ?? target.fetchedAt;
+  const now = new Date();
+  const freshnessScoreValue = freshnessDate
+    ? freshnessScore(freshnessDate, now)
+    : null;
+  const freshnessAgeDays = freshnessDate
+    ? Math.max(0, (now.getTime() - freshnessDate.getTime()) / DAY_MS)
+    : null;
+
+  // Check if this is an exploration item
+  const explorationReason = determineExplorationReason(
+    profileSimilarity,
+    sourceAffinity,
+    category
+  );
 
   const similarLiked: Array<{
     id: number;
@@ -342,5 +394,38 @@ export function explainItem(itemId: number): Explanation | null {
     rankedByProfile: profileVector !== null,
     profileSimilarity,
     similarLiked,
+    // Enhanced fields
+    category,
+    sourceName,
+    sourceAffinity,
+    freshnessScore: freshnessScoreValue,
+    freshnessAgeDays,
+    explorationReason,
   };
+}
+
+/**
+ * Determine why an item might be considered "exploration" content.
+ */
+function determineExplorationReason(
+  profileSimilarity: number | null,
+  sourceAffinity: number | null,
+  category: string | null
+): string | null {
+  // Low profile similarity suggests exploration
+  if (profileSimilarity !== null && profileSimilarity < 0.3) {
+    return "This content is quite different from your usual interests";
+  }
+
+  // Neutral or negative source affinity
+  if (sourceAffinity !== null && sourceAffinity < 0) {
+    return "You haven't engaged much with this source before";
+  }
+
+  // Unknown category
+  if (category && !category) {
+    return "This is from a category you haven't explored yet";
+  }
+
+  return null;
 }

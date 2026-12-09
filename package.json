@@ -24,6 +24,7 @@
     "embed": "pnpm --filter @xtra/core embed",
     "rank": "pnpm --filter @xtra/core rank",
     "digest": "pnpm --filter @xtra/core digest",
+    "export": "pnpm --filter @xtra/core export --",
     "pair": "pnpm --filter @xtra/server run pair",
     "api:token": "pnpm --filter @xtra/server run token",
     "mobile:build:dev": "pnpm --filter @xtra/mobile build:dev",

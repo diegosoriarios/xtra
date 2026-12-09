@@ -33,6 +33,7 @@ export function insertItems(
       publishedAt: item.publishedAt ?? null,
       summary: item.summary ?? null,
       content: item.content ?? null,
+      contentHtml: item.contentHtml ?? null,
       fetchedAt: now,
     };
 

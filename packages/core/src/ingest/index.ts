@@ -28,6 +28,7 @@ async function extractBodies(
       continue;
     }
     item.content = article.content;
+    item.contentHtml = article.contentHtml ?? null;
     if (!item.summary) item.summary = article.content.slice(0, 600);
   }
   return failures;

@@ -1,10 +1,22 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import type { BlockRule, BlockRuleType, ImportFormat } from "@xtra/contracts";
 import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  addBlockRule,
   addSource,
   type CatalogCategory,
   type CatalogFeed,
+  exportJson,
+  getBlockRules,
   getCatalog,
   getSources,
+  importData,
+  removeBlockRule,
   removeSource,
   type SourceRow,
   type SourceType,
@@ -141,6 +153,107 @@ export function SourcesView() {
     [load],
   );
 
+  const handleExport = useCallback(async () => {
+    setBusy("export");
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await exportJson();
+      setNotice(`Exported to ${result.path}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importFormat, setImportFormat] = useState<ImportFormat>("opml");
+
+  const handleImportClick = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileChange = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setBusy("import");
+      setError(null);
+      setNotice(null);
+      try {
+        const content = await file.text();
+        const result = await importData(importFormat, content);
+        const total =
+          result.sourcesInserted + result.itemsInserted + result.eventsInserted;
+        setNotice(
+          `Imported ${total} items (${result.sourcesInserted} sources, ${result.itemsInserted} items, ${result.eventsInserted} events). ${result.skipped} skipped.`,
+        );
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+      }
+    },
+    [importFormat, load],
+  );
+
+  const [blockRules, setBlockRules] = useState<BlockRule[]>([]);
+  const [blockRuleForm, setBlockRuleForm] = useState<{
+    type: BlockRuleType;
+    pattern: string;
+  }>({ type: "keyword", pattern: "" });
+
+  const loadBlockRules = useCallback(async () => {
+    try {
+      const rules = await getBlockRules();
+      setBlockRules(rules);
+    } catch (e) {
+      console.error("Failed to load block rules:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBlockRules();
+  }, [loadBlockRules]);
+
+  const handleAddBlockRule = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!blockRuleForm.pattern.trim()) return;
+      setBusy("add-rule");
+      try {
+        await addBlockRule(blockRuleForm);
+        setBlockRuleForm({ type: "keyword", pattern: "" });
+        await loadBlockRules();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [blockRuleForm, loadBlockRules],
+  );
+
+  const handleRemoveBlockRule = useCallback(
+    async (id: number) => {
+      setBusy(`remove-rule:${id}`);
+      try {
+        await removeBlockRule(id);
+        await loadBlockRules();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [loadBlockRules],
+  );
+
   return (
     <section>
       <div className="section-head">
@@ -231,6 +344,109 @@ export function SourcesView() {
           Paste a channel URL, @handle, or channel_id — the feed is resolved
           automatically.
         </p>
+      )}
+
+      <div className="section-head">
+        <h2>Export / Import</h2>
+        <span className="muted">no account needed</span>
+      </div>
+      <div className="export-import-row">
+        <button
+          type="button"
+          className="refresh"
+          onClick={() => void handleExport()}
+          disabled={busy === "export"}
+        >
+          {busy === "export" ? "Exporting…" : "Export JSON"}
+        </button>
+        <div className="import-controls">
+          <select
+            value={importFormat}
+            onChange={(e) => setImportFormat(e.target.value as ImportFormat)}
+          >
+            <option value="opml">OPML (feeds)</option>
+            <option value="json">Xtra JSON (full backup)</option>
+            <option value="pocket">Pocket CSV</option>
+            <option value="instapaper">Instapaper CSV</option>
+            <option value="readwise">Readwise JSON</option>
+            <option value="bookmarks">Browser bookmarks HTML</option>
+          </select>
+          <input
+            ref={fileInputRef}
+            type="file"
+            style={{ display: "none" }}
+            onChange={(e) => void handleFileChange(e)}
+          />
+          <button
+            type="button"
+            className="refresh"
+            onClick={handleImportClick}
+            disabled={busy === "import"}
+          >
+            {busy === "import" ? "Importing…" : "Import file"}
+          </button>
+        </div>
+      </div>
+
+      <div className="section-head block-rules-section">
+        <h2>Block Rules</h2>
+        <span className="muted">{blockRules.length} rules</span>
+      </div>
+      <form className="block-rule-form" onSubmit={handleAddBlockRule}>
+        <select
+          value={blockRuleForm.type}
+          onChange={(e) =>
+            setBlockRuleForm({
+              ...blockRuleForm,
+              type: e.target.value as BlockRuleType,
+            })
+          }
+        >
+          <option value="keyword">Keyword</option>
+          <option value="source">Source</option>
+          <option value="author">Author</option>
+        </select>
+        <input
+          type="text"
+          placeholder={
+            blockRuleForm.type === "keyword"
+              ? "Block articles containing..."
+              : blockRuleForm.type === "source"
+                ? "Source name to block"
+                : "Author name to block"
+          }
+          value={blockRuleForm.pattern}
+          onChange={(e) =>
+            setBlockRuleForm({ ...blockRuleForm, pattern: e.target.value })
+          }
+          required
+        />
+        <button type="submit" disabled={busy === "add-rule"}>
+          {busy === "add-rule" ? "Adding…" : "Add rule"}
+        </button>
+      </form>
+
+      {blockRules.length > 0 && (
+        <ul className="block-rule-list">
+          {blockRules.map((rule) => (
+            <li key={rule.id} className="block-rule-row">
+              <div className="block-rule-info">
+                <span className={`block-rule-type ${rule.type}`}>
+                  {rule.type}
+                </span>
+                <span className="block-rule-pattern">{rule.pattern}</span>
+              </div>
+              <button
+                type="button"
+                className="remove"
+                onClick={() => void handleRemoveBlockRule(rule.id)}
+                disabled={busy === `remove-rule:${rule.id}`}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="section-head">

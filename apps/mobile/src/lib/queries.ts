@@ -5,7 +5,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { AddSourceInput, Feed, FeedItem, SourceType } from "./api";
+import type {
+  AddSourceInput,
+  Feed,
+  FeedItem,
+  ReaderContent,
+  SourceType,
+} from "./api";
 import { sendEvent } from "./eventQueue";
 import { useApiClient, useSettings } from "./settings";
 
@@ -125,6 +131,18 @@ export function useExplanationQuery(id: number) {
     queryKey: ["explanation", settings?.baseUrl, id],
     enabled: Boolean(settings) && Number.isInteger(id),
     queryFn: () => client.explain(id),
+  });
+}
+
+export function useReaderContentQuery(id: number) {
+  const client = useApiClient();
+  const { settings } = useSettings();
+
+  return useQuery<ReaderContent>({
+    queryKey: ["readerContent", settings?.baseUrl, id],
+    enabled: Boolean(settings) && Number.isInteger(id),
+    queryFn: () => client.getItemReader(id),
+    staleTime: 1000 * 60 * 60 * 24,
   });
 }
 

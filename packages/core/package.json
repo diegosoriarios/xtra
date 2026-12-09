@@ -18,7 +18,8 @@
     "rank": "tsx src/rank/cli.ts",
     "digest": "tsx src/digest/cli.ts",
     "db:generate": "drizzle-kit generate",
-    "db:init": "tsx src/db/cli.ts"
+    "db:init": "tsx src/db/cli.ts",
+    "export": "tsx src/export/cli.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.0.0",

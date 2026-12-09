@@ -14,6 +14,7 @@ export const sources = sqliteTable("sources", {
   url: text("url").notNull(),
   name: text("name").notNull(),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  category: text("category"),
 });
 
 export const items = sqliteTable(
@@ -27,6 +28,7 @@ export const items = sqliteTable(
     publishedAt: integer("published_at", { mode: "timestamp" }),
     summary: text("summary"),
     content: text("content"),
+    contentHtml: text("content_html"),
     embedding: blob("embedding", { mode: "buffer" }),
     fetchedAt: integer("fetched_at", { mode: "timestamp" }).notNull(),
   },
@@ -60,6 +62,16 @@ export const profile = sqliteTable("profile", {
   weights: text("weights"),
   contributors: integer("contributors").notNull().default(0),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
+    .notNull()
+    .default(false),
+});
+
+export const blockRules = sqliteTable("block_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  type: text("type").notNull(),
+  pattern: text("pattern").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
 export type Source = typeof sources.$inferSelect;
@@ -70,3 +82,5 @@ export type Event = typeof events.$inferSelect;
 export type NewEvent = typeof events.$inferInsert;
 export type Profile = typeof profile.$inferSelect;
 export type NewProfile = typeof profile.$inferInsert;
+export type BlockRule = typeof blockRules.$inferSelect;
+export type NewBlockRule = typeof blockRules.$inferInsert;

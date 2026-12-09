@@ -1,6 +1,6 @@
 import { count, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { events, items, profile } from "../db/schema.js";
+import { events, items, profile, sources } from "../db/schema.js";
 import { bufferToVector, vectorToBuffer } from "../embed/store.js";
 
 export const EVENT_WEIGHTS = {
@@ -246,4 +246,153 @@ export function recordEvent(input: RecordEventInput): RecordEventResult {
       contributors: snapshot.contributors,
     },
   };
+}
+
+export interface CategoryEngagement {
+  category: string;
+  score: number;
+  itemCount: number;
+}
+
+export interface SourceAffinity {
+  sourceId: number;
+  sourceName: string;
+  affinity: number;
+  eventCount: number;
+}
+
+export interface EventBreakdown {
+  type: string;
+  count: number;
+  weight: number;
+}
+
+export interface DetailedProfile {
+  hasVector: boolean;
+  dims: number;
+  eventCount: number;
+  contributors: number;
+  updatedAt: string | null;
+  categoryEngagement: CategoryEngagement[];
+  sourceAffinities: SourceAffinity[];
+  eventBreakdown: EventBreakdown[];
+}
+
+export function getDetailedProfile(): DetailedProfile {
+  const snapshot = getProfile();
+
+  // Category engagement
+  const categoryRows = db
+    .select({
+      category: sources.category,
+      type: events.type,
+      value: events.value,
+      createdAt: events.createdAt,
+      itemId: items.id,
+    })
+    .from(events)
+    .innerJoin(items, eq(events.itemId, items.id))
+    .leftJoin(sources, eq(items.sourceId, sources.id))
+    .all();
+
+  const categoryMap = new Map<string, { score: number; items: Set<number> }>();
+  for (const row of categoryRows) {
+    const category = row.category ?? "Uncategorized";
+    const weight = eventWeight(row.type, row.value) * decayFactor(row.createdAt);
+    if (weight === 0) continue;
+    const existing = categoryMap.get(category) ?? { score: 0, items: new Set() };
+    existing.score += weight;
+    existing.items.add(row.itemId);
+    categoryMap.set(category, existing);
+  }
+
+  const categoryEngagement: CategoryEngagement[] = [];
+  for (const [category, data] of categoryMap) {
+    categoryEngagement.push({
+      category,
+      score: data.score,
+      itemCount: data.items.size,
+    });
+  }
+  categoryEngagement.sort((a, b) => b.score - a.score);
+
+  // Source affinities with names
+  const sourceAffinityMap = getSourceAffinities();
+  const sourceRows = db
+    .select({
+      id: sources.id,
+      name: sources.name,
+    })
+    .from(sources)
+    .all();
+
+  const sourceNameMap = new Map(sourceRows.map((s) => [s.id, s.name]));
+  const eventCountBySource = new Map<number, number>();
+
+  const sourceEventRows = db
+    .select({
+      sourceId: items.sourceId,
+    })
+    .from(events)
+    .innerJoin(items, eq(events.itemId, items.id))
+    .where(eq(items.sourceId, items.sourceId))
+    .all();
+
+  for (const row of sourceEventRows) {
+    if (row.sourceId) {
+      eventCountBySource.set(
+        row.sourceId,
+        (eventCountBySource.get(row.sourceId) ?? 0) + 1,
+      );
+    }
+  }
+
+  const sourceAffinities: SourceAffinity[] = [];
+  for (const [sourceId, affinity] of sourceAffinityMap) {
+    sourceAffinities.push({
+      sourceId,
+      sourceName: sourceNameMap.get(sourceId) ?? "Unknown",
+      affinity,
+      eventCount: eventCountBySource.get(sourceId) ?? 0,
+    });
+  }
+  sourceAffinities.sort((a, b) => b.affinity - a.affinity);
+
+  // Event breakdown by type
+  const eventBreakdownMap = new Map<string, { count: number; weight: number }>();
+  for (const row of categoryRows) {
+    const type = row.type;
+    const weight = eventWeight(row.type, row.value);
+    const existing = eventBreakdownMap.get(type) ?? { count: 0, weight: 0 };
+    existing.count += 1;
+    existing.weight += weight;
+    eventBreakdownMap.set(type, existing);
+  }
+
+  const eventBreakdown: EventBreakdown[] = [];
+  for (const [type, data] of eventBreakdownMap) {
+    eventBreakdown.push({
+      type,
+      count: data.count,
+      weight: data.weight,
+    });
+  }
+  eventBreakdown.sort((a, b) => b.count - a.count);
+
+  return {
+    hasVector: snapshot.vector !== null,
+    dims: snapshot.vector?.length ?? 0,
+    eventCount: snapshot.eventCount,
+    contributors: snapshot.contributors,
+    updatedAt: snapshot.updatedAt?.toISOString() ?? null,
+    categoryEngagement,
+    sourceAffinities,
+    eventBreakdown,
+  };
+}
+
+export function resetProfile(): { success: boolean } {
+  db.delete(events).run();
+  db.delete(profile).run();
+  return { success: true };
 }

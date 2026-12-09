@@ -1,15 +1,31 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Redirect, Tabs } from "expo-router";
 import { Pressable } from "react-native";
 import { LoadingScreen } from "../../components/LoadingScreen";
-import { useSettings } from "../../lib/settings";
+import { useApiClient, useSettings } from "../../lib/settings";
 import { colors } from "../../theme";
 
 export default function MainLayout() {
   const { ready, settings } = useSettings();
+  const client = useApiClient();
+
+  const onboardingQuery = useQuery({
+    queryKey: ["onboarding-status"],
+    queryFn: () => client.getOnboardingStatus(),
+    staleTime: 1000 * 60 * 5,
+  });
 
   if (!ready) return <LoadingScreen />;
   if (!settings) return <Redirect href="/connect" />;
+
+  if (onboardingQuery.isLoading) {
+    return <LoadingScreen />;
+  }
+
+  if (!onboardingQuery.data?.completed) {
+    return <Redirect href="/onboarding" />;
+  }
 
   return (
     <Tabs
@@ -43,6 +59,45 @@ export default function MainLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="bookmark-outline"
+              size={size}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="search"
+        options={{
+          title: "Search",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons
+              name="search-outline"
+              size={size}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons
+              name="person-outline"
+              size={size}
+              color={color as string}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="discover"
+        options={{
+          title: "Discover",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons
+              name="compass-outline"
               size={size}
               color={color as string}
             />

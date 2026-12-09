@@ -1,9 +1,20 @@
 import {
+  type AddBlockRuleInput,
   type AddSourceInput,
+  type BlockRule,
   createClient,
+  type DetailedProfile,
   type Explanation,
+  type ExportResult,
   type Feed,
+  type ImportFormat,
+  type ImportResult,
   type LibraryItem,
+  type OnboardingInput,
+  type OnboardingResult,
+  type OnboardingStatus,
+  type ReaderContent,
+  type SearchResult,
   type SourceRow,
   type SourceType,
   type ValidateResult,
@@ -31,6 +42,10 @@ export async function postEvent(
 
 export async function getExplanation(itemId: number): Promise<Explanation> {
   return client.explain(itemId);
+}
+
+export async function getReaderContent(itemId: number): Promise<ReaderContent> {
+  return client.getItemReader(itemId);
 }
 
 export async function getSaved(limit = 50): Promise<LibraryItem[]> {
@@ -74,6 +89,13 @@ export async function setSourceActive(
   return client.setSourceActive(id, active);
 }
 
+export async function setSourceCategory(
+  id: number,
+  category: string | null,
+): Promise<SourceRow> {
+  return client.setSourceCategory(id, category);
+}
+
 export async function removeSource(id: number): Promise<void> {
   await client.removeSource(id);
 }
@@ -90,4 +112,54 @@ export async function validateSource(
       error: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+export async function exportJson(): Promise<ExportResult> {
+  return client.exportJson();
+}
+
+export async function importData(
+  format: ImportFormat,
+  content: string,
+): Promise<ImportResult> {
+  return client.importData(format, content);
+}
+
+export async function search(
+  query: string,
+  limit = 50,
+): Promise<SearchResult[]> {
+  return client.search(query, limit);
+}
+
+export async function getBlockRules(): Promise<BlockRule[]> {
+  return client.getBlockRules();
+}
+
+export async function addBlockRule(
+  input: AddBlockRuleInput,
+): Promise<BlockRule> {
+  return client.addBlockRule(input);
+}
+
+export async function removeBlockRule(id: number): Promise<void> {
+  await client.removeBlockRule(id);
+}
+
+export async function getOnboardingStatus(): Promise<OnboardingStatus> {
+  return client.getOnboardingStatus();
+}
+
+export async function completeOnboarding(
+  input: OnboardingInput,
+): Promise<OnboardingResult> {
+  return client.completeOnboarding(input);
+}
+
+export async function getDetailedProfile(): Promise<DetailedProfile> {
+  return client.getDetailedProfile();
+}
+
+export async function resetProfile(): Promise<{ success: boolean }> {
+  return client.resetProfile();
 }

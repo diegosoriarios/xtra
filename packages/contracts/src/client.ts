@@ -1,16 +1,28 @@
 import type {
+  AddBlockRuleInput,
   AddSourceInput,
+  BlockRule,
   CatalogCategory,
+  DetailedProfile,
+  Discovery,
   EmbedSummary,
   Explanation,
+  ExportResult,
   Feed,
   Health,
+  ImportFormat,
+  ImportResult,
   IngestSummary,
   ItemDetail,
   LibraryItem,
+  OnboardingInput,
+  OnboardingResult,
+  OnboardingStatus,
   ProfileSnapshot,
+  ReaderContent,
   RecordEventInput,
   RecordEventResult,
+  SearchResult,
   SourceRow,
   SourceType,
   ValidateResult,
@@ -122,6 +134,14 @@ export function createClient(options: ClientOptions) {
       return request<Health>("/api/health");
     },
 
+    getOnboardingStatus(): Promise<OnboardingStatus> {
+      return request<OnboardingStatus>("/api/onboarding/status");
+    },
+
+    completeOnboarding(input: OnboardingInput): Promise<OnboardingResult> {
+      return postJson<OnboardingResult>("/api/onboarding/complete", input);
+    },
+
     getFeed(opts: FeedOptions = {}): Promise<Feed> {
       const { limit = 50, exclude = [], includeSeen = false } = opts;
       const search = query({
@@ -141,6 +161,13 @@ export function createClient(options: ClientOptions) {
       return data.item;
     },
 
+    async getItemReader(id: number): Promise<ReaderContent> {
+      const data = await request<{ item: ReaderContent }>(
+        `/api/items/${id}/read`,
+      );
+      return data.item;
+    },
+
     async explain(id: number): Promise<Explanation> {
       const data = await request<{ explanation: Explanation }>(
         `/api/items/${id}/explain`,
@@ -151,6 +178,17 @@ export function createClient(options: ClientOptions) {
     async getProfile(): Promise<ProfileSnapshot> {
       const data = await request<{ profile: ProfileSnapshot }>("/api/profile");
       return data.profile;
+    },
+
+    async getDetailedProfile(): Promise<DetailedProfile> {
+      const data = await request<{ profile: DetailedProfile }>(
+        "/api/profile/detailed",
+      );
+      return data.profile;
+    },
+
+    async resetProfile(): Promise<{ success: boolean }> {
+      return postJson<{ success: boolean }>("/api/profile/reset", {});
     },
 
     async getSaved(limit = 50): Promise<LibraryItem[]> {
@@ -169,6 +207,10 @@ export function createClient(options: ClientOptions) {
 
     getDigestHtml(limit = 20): Promise<string> {
       return requestText(`/api/digest${query({ limit })}`);
+    },
+
+    async getDiscovery(limit = 10): Promise<Discovery> {
+      return request<Discovery>(`/api/discover${query({ limit })}`);
     },
 
     async getSources(): Promise<SourceRow[]> {
@@ -192,6 +234,17 @@ export function createClient(options: ClientOptions) {
       const data = await request<{ source: SourceRow }>(`/api/sources/${id}`, {
         method: "PATCH",
         body: JSON.stringify({ active }),
+      });
+      return data.source;
+    },
+
+    async setSourceCategory(
+      id: number,
+      category: string | null,
+    ): Promise<SourceRow> {
+      const data = await request<{ source: SourceRow }>(`/api/sources/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ category }),
       });
       return data.source;
     },
@@ -223,6 +276,47 @@ export function createClient(options: ClientOptions) {
 
     runEmbed(): Promise<EmbedSummary> {
       return postJson<EmbedSummary>("/api/embed", {});
+    },
+
+    exportJson(): Promise<ExportResult> {
+      return request<ExportResult>("/api/export/json");
+    },
+
+    exportSqlite(): Promise<{ path: string }> {
+      return request<{ path: string }>("/api/export/sqlite");
+    },
+
+    async importData(
+      format: ImportFormat,
+      content: string,
+    ): Promise<ImportResult> {
+      return postJson<ImportResult>("/api/import", { format, content });
+    },
+
+    async search(searchQuery: string, limit = 50): Promise<SearchResult[]> {
+      const data = await request<{ results: SearchResult[] }>(
+        `/api/search${query({ q: searchQuery, limit })}`,
+      );
+      return data.results;
+    },
+
+    async getBlockRules(): Promise<BlockRule[]> {
+      const data = await request<{ rules: BlockRule[] }>("/api/block-rules");
+      return data.rules;
+    },
+
+    async addBlockRule(input: AddBlockRuleInput): Promise<BlockRule> {
+      const data = await postJson<{ rule: BlockRule }>(
+        "/api/block-rules",
+        input,
+      );
+      return data.rule;
+    },
+
+    async removeBlockRule(id: number): Promise<void> {
+      await request<{ ok: true }>(`/api/block-rules/${id}`, {
+        method: "DELETE",
+      });
     },
   };
 }

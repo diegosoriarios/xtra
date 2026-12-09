@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -18,9 +18,59 @@ import {
   useExplanationQuery,
   useFeedbackMutation,
   useItemQuery,
+  useReaderContentQuery,
 } from "../../lib/queries";
 import { useReaderTracking } from "../../lib/tracking";
 import { colors, spacing } from "../../theme";
+
+const READER_CSS = `
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    font-family: -apple-system, 'Georgia', serif;
+    font-size: 17px;
+    line-height: 1.7;
+    color: ${colors.text};
+    background: ${colors.card};
+    padding: ${spacing.lg}px;
+    margin: 0;
+    max-width: 100%;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: -apple-system, system-ui, sans-serif;
+    margin: 1.2em 0 0.4em;
+    line-height: 1.3;
+  }
+  h1 { font-size: 1.5em; }
+  h2 { font-size: 1.3em; }
+  h3 { font-size: 1.15em; }
+  p { margin: 0 0 1em; }
+  a { color: ${colors.accent}; }
+  img { max-width: 100%; height: auto; border-radius: 8px; margin: 0.8em 0; }
+  pre {
+    background: ${colors.bg};
+    border: 1px solid ${colors.border};
+    border-radius: 8px;
+    padding: 12px;
+    overflow-x: auto;
+    font-size: 0.9em;
+  }
+  code { font-family: 'SF Mono', Monaco, Consolas, monospace; font-size: 0.9em; }
+  blockquote {
+    border-left: 3px solid ${colors.accent};
+    margin: 1em 0;
+    padding: 0.4em 1em;
+    color: ${colors.muted};
+  }
+  ul, ol { padding-left: 1.5em; margin: 0.8em 0; }
+  li { margin: 0.2em 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+  th, td { border: 1px solid ${colors.border}; padding: 8px 12px; text-align: left; }
+  th { background: ${colors.bg}; }
+`;
 
 export default function ReaderScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -29,11 +79,11 @@ export default function ReaderScreen() {
   const insets = useSafeAreaInsets();
 
   const itemQuery = useItemQuery(itemId);
+  const readerContentQuery = useReaderContentQuery(itemId);
   const explanationQuery = useExplanationQuery(itemId);
   const feedback = useFeedbackMutation();
 
   const [showWhy, setShowWhy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [localFeedback, setLocalFeedback] = useState({
     liked: false,
     disliked: false,
@@ -43,6 +93,24 @@ export default function ReaderScreen() {
   useReaderTracking(Number.isInteger(itemId) ? itemId : null);
 
   const item = itemQuery.data;
+  const readerContent = readerContentQuery.data;
+
+  const hasReaderContent = Boolean(readerContent?.contentHtml);
+
+  const htmlContent = useMemo(() => {
+    if (!readerContent?.contentHtml) return null;
+    const baseUrl = item?.url ?? "";
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <base href="${baseUrl}">
+  <style>${READER_CSS}</style>
+</head>
+<body>${readerContent.contentHtml}</body>
+</html>`;
+  }, [readerContent, item]);
 
   function act(type: FeedbackType) {
     if (!Number.isInteger(itemId)) return;
@@ -103,14 +171,9 @@ export default function ReaderScreen() {
               <Text style={styles.openText}>Back to feed</Text>
             </Pressable>
           </View>
-        ) : failed ? (
-          <ReaderFallback
-            item={item}
-            onOpen={() => void Linking.openURL(item.url).catch(() => {})}
-          />
-        ) : (
+        ) : hasReaderContent && htmlContent ? (
           <WebView
-            source={{ uri: item.url }}
+            source={{ html: htmlContent, baseUrl: item.url }}
             style={styles.webview}
             startInLoadingState
             setSupportMultipleWindows={false}
@@ -119,8 +182,17 @@ export default function ReaderScreen() {
                 <ActivityIndicator color={colors.accent} />
               </View>
             )}
-            onError={() => setFailed(true)}
-            onHttpError={() => setFailed(true)}
+            onShouldStartLoadWithRequest={(request) => {
+              if (request.url === "about:blank") return true;
+              void Linking.openURL(request.url).catch(() => {});
+              return false;
+            }}
+          />
+        ) : (
+          <ReaderFallback
+            item={item}
+            loading={readerContentQuery.isLoading}
+            onOpen={() => void Linking.openURL(item.url).catch(() => {})}
           />
         )}
       </View>
@@ -179,6 +251,26 @@ function WhyPanel({
               {explanation.profileSimilarity.toFixed(2)}
             </Text>
           ) : null}
+          {explanation.sourceAffinity !== null ? (
+            <Text style={styles.whyLine}>
+              Source affinity: {explanation.sourceAffinity.toFixed(2)}
+            </Text>
+          ) : null}
+          {explanation.freshnessScore !== null ? (
+            <Text style={styles.whyLine}>
+              Freshness: {explanation.freshnessScore.toFixed(2)}
+              {explanation.freshnessAgeDays !== null
+                ? ` (${Math.round(explanation.freshnessAgeDays)} days old)`
+                : ""}
+            </Text>
+          ) : null}
+          {explanation.explorationReason ? (
+            <View style={styles.explorationBadge}>
+              <Text style={styles.explorationText}>
+                Discovery: {explanation.explorationReason}
+              </Text>
+            </View>
+          ) : null}
           {explanation.similarLiked.length > 0 ? (
             <View style={styles.whyList}>
               <Text style={styles.whyMuted}>Because you liked:</Text>
@@ -201,15 +293,28 @@ function WhyPanel({
 
 function ReaderFallback({
   item,
+  loading,
   onOpen,
 }: {
   item: ItemDetail;
+  loading: boolean;
   onOpen: () => void;
 }) {
+  if (loading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
   const text =
-    item.summary ?? item.content ?? "This page cannot be shown here.";
+    item.summary ?? item.content ?? "This page cannot be shown in reader mode.";
   return (
     <ScrollView contentContainerStyle={styles.fallback}>
+      <Text style={styles.fallbackTitle}>{item.title}</Text>
+      {item.author ? (
+        <Text style={styles.fallbackAuthor}>{item.author}</Text>
+      ) : null}
       <Text style={styles.fallbackText}>{text}</Text>
       <Pressable style={styles.openButton} onPress={onOpen}>
         <Text style={styles.openText}>Open in browser</Text>
@@ -297,6 +402,17 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 13,
   },
+  explorationBadge: {
+    backgroundColor: "rgba(251, 191, 36, 0.1)",
+    borderRadius: 6,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
+  explorationText: {
+    color: colors.save,
+    fontSize: 13,
+    fontWeight: "500",
+  },
   body: {
     flex: 1,
     backgroundColor: colors.card,
@@ -326,7 +442,17 @@ const styles = StyleSheet.create({
   },
   fallback: {
     padding: spacing.lg,
-    gap: spacing.lg,
+    gap: spacing.md,
+  },
+  fallbackTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: "600",
+    lineHeight: 24,
+  },
+  fallbackAuthor: {
+    color: colors.muted,
+    fontSize: 14,
   },
   fallbackText: {
     color: colors.text,
@@ -340,6 +466,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     alignItems: "center",
     alignSelf: "flex-start",
+    marginTop: spacing.md,
   },
   openText: {
     color: colors.bg,

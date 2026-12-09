@@ -8,6 +8,7 @@ import {
   postEvent,
   refreshSources,
 } from "./api.ts";
+import { ReaderModal } from "./ReaderModal.tsx";
 
 function formatDate(value: string | null): string {
   if (!value) return "";
@@ -28,6 +29,7 @@ export function FeedView() {
   const [explanations, setExplanations] = useState<
     Record<number, Explanation | null>
   >({});
+  const [readerItemId, setReaderItemId] = useState<number | null>(null);
   const openedRef = useRef<{ id: number; at: number } | null>(null);
 
   const load = useCallback(async () => {
@@ -124,6 +126,16 @@ export function FeedView() {
     openedRef.current = { id: itemId, at: Date.now() };
   }, []);
 
+  const openReader = useCallback((itemId: number) => {
+    setReaderItemId(itemId);
+    void postEvent(itemId, "open").catch(() => {});
+    void postEvent(itemId, "seen").catch(() => {});
+  }, []);
+
+  const closeReader = useCallback(() => {
+    setReaderItemId(null);
+  }, []);
+
   useEffect(() => {
     const flushDwell = () => {
       const opened = openedRef.current;
@@ -181,19 +193,21 @@ export function FeedView() {
           return (
             <li key={item.id} className="card">
               <div className="card-head">
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => trackOpen(item.id)}
+                <button
+                  type="button"
+                  className="card-title-btn"
+                  onClick={() => openReader(item.id)}
                 >
                   {item.title}
-                </a>
+                </button>
                 <span className="score">{item.score.toFixed(2)}</span>
               </div>
 
               <div className="meta">
                 {item.sourceName && <span>{item.sourceName}</span>}
+                {item.sourceCategory && (
+                  <span className="category-badge">{item.sourceCategory}</span>
+                )}
                 {item.publishedAt && (
                   <span>{formatDate(item.publishedAt)}</span>
                 )}
@@ -227,6 +241,15 @@ export function FeedView() {
                 >
                   Dislike
                 </button>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => trackOpen(item.id)}
+                  className="action-link"
+                >
+                  Original
+                </a>
                 <button
                   type="button"
                   className="why"
@@ -252,6 +275,30 @@ export function FeedView() {
                           <strong>
                             {explanation.profileSimilarity.toFixed(2)}
                           </strong>
+                        </p>
+                      )}
+                      {explanation.sourceAffinity !== null && (
+                        <p>
+                          Source affinity:{" "}
+                          <strong>{explanation.sourceAffinity.toFixed(2)}</strong>
+                        </p>
+                      )}
+                      {explanation.freshnessScore !== null && (
+                        <p>
+                          Freshness:{" "}
+                          <strong>{explanation.freshnessScore.toFixed(2)}</strong>
+                          {explanation.freshnessAgeDays !== null && (
+                            <span className="muted">
+                              {" "}
+                              ({Math.round(explanation.freshnessAgeDays)} days old)
+                            </span>
+                          )}
+                        </p>
+                      )}
+                      {explanation.explorationReason && (
+                        <p>
+                          <span className="explore-tag">Discovery</span>{" "}
+                          {explanation.explorationReason}
                         </p>
                       )}
                       {explanation.similarLiked.length > 0 ? (
@@ -282,6 +329,15 @@ export function FeedView() {
           );
         })}
       </ul>
+
+      {readerItemId !== null && (
+        <ReaderModal
+          itemId={readerItemId}
+          url={items.find((i) => i.id === readerItemId)?.url ?? ""}
+          onClose={closeReader}
+          onTrackOpen={() => {}}
+        />
+      )}
 
       {!loading && items.length > 0 && (
         <div className="load-more">

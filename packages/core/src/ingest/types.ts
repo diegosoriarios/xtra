@@ -5,6 +5,7 @@ export interface NormalizedItem {
   publishedAt?: Date | null;
   summary?: string | null;
   content?: string | null;
+  contentHtml?: string | null;
 }
 
 export interface SourceIngestResult {

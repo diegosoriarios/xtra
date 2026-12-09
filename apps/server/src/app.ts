@@ -2,18 +2,32 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
+  addBlockRule,
   addSource,
+  completeOnboarding,
   db,
+  discoverItems,
   embedPendingItems,
   events,
   explainItem,
+  exportSqlite,
+  exportToJson,
   generateDigest,
+  getDetailedProfile,
   getProfile,
   getSeenItemIds,
   getTasteVector,
+  importBookmarksHtml,
+  importFromJson,
+  importInstapaperCsv,
+  importOpml,
+  importPocketCsv,
+  importReadwiseJson,
   ingestAll,
+  isOnboardingCompleted,
   isSourceKind,
   items,
+  listBlockRules,
   listHistoryItems,
   listSavedItems,
   listSources,
@@ -21,8 +35,12 @@ import {
   rankByFreshness,
   rankByVector,
   recordEvent,
+  removeBlockRule,
   removeSource,
+  resetProfile,
+  searchItems,
   setSourceActive,
+  setSourceCategory,
   sources,
   validateSource,
 } from "@xtra/core";
@@ -61,6 +79,33 @@ export function createApp(options: AppOptions = {}): Hono {
     c.json({ ok: true, name: "xtra", authRequired: token !== null }),
   );
 
+  app.get("/api/onboarding/status", (c) => {
+    return c.json({ completed: isOnboardingCompleted() });
+  });
+
+  app.post("/api/onboarding/complete", async (c) => {
+    const body = await readBody(c);
+    if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+    const selectedCategories = Array.isArray(body.selectedCategories)
+      ? body.selectedCategories.filter((c): c is string => typeof c === "string")
+      : [];
+
+    if (selectedCategories.length === 0) {
+      return c.json({ error: "selectedCategories is required" }, 400);
+    }
+
+    try {
+      const result = await completeOnboarding({ selectedCategories });
+      return c.json(result);
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
   app.get("/api/feed", (c) => {
     const limit = Math.min(Number(c.req.query("limit") ?? 50) || 50, 200);
 
@@ -85,6 +130,14 @@ export function createApp(options: AppOptions = {}): Hono {
         .from(sources)
         .all()
         .map((row) => [row.id, row.name]),
+    );
+
+    const sourceCategories = new Map(
+      db
+        .select({ id: sources.id, category: sources.category })
+        .from(sources)
+        .all()
+        .map((row) => [row.id, row.category]),
     );
 
     const feedback = new Map<
@@ -125,6 +178,9 @@ export function createApp(options: AppOptions = {}): Hono {
       sourceName: item.sourceId
         ? (sourceNames.get(item.sourceId) ?? null)
         : null,
+      sourceCategory: item.sourceId
+        ? (sourceCategories.get(item.sourceId) ?? null)
+        : null,
       feedback: feedback.get(item.id) ?? {
         liked: false,
         disliked: false,
@@ -146,6 +202,24 @@ export function createApp(options: AppOptions = {}): Hono {
     if (!row) return c.json({ error: "not found" }, 404);
     const { embedding: _embedding, ...rest } = row;
     return c.json({ item: rest });
+  });
+
+  app.get("/api/items/:id/read", (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+    const row = db
+      .select({
+        id: items.id,
+        url: items.url,
+        title: items.title,
+        author: items.author,
+        contentHtml: items.contentHtml,
+      })
+      .from(items)
+      .where(inArray(items.id, [id]))
+      .all()[0];
+    if (!row) return c.json({ error: "not found" }, 404);
+    return c.json({ item: row });
   });
 
   app.get("/api/items/:id/explain", (c) => {
@@ -170,6 +244,23 @@ export function createApp(options: AppOptions = {}): Hono {
     });
   });
 
+  app.get("/api/profile/detailed", (c) => {
+    const detailed = getDetailedProfile();
+    return c.json({ profile: detailed });
+  });
+
+  app.post("/api/profile/reset", (c) => {
+    try {
+      const result = resetProfile();
+      return c.json(result);
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
   app.get("/api/saved", (c) => {
     return c.json({ items: listSavedItems(parseLimit(c)) });
   });
@@ -182,6 +273,28 @@ export function createApp(options: AppOptions = {}): Hono {
     const result = generateDigest({ limit: parseLimit(c, 20) });
     const html = readFileSync(result.path, "utf8");
     return c.html(html);
+  });
+
+  app.get("/api/discover", (c) => {
+    const limit = Math.min(Number(c.req.query("limit") ?? 10) || 10, 50);
+    try {
+      const result = discoverItems({ limit });
+      // Convert Map to object for JSON serialization
+      const categoryEngagement: Record<string, number> = {};
+      for (const [category, score] of result.categoryEngagement) {
+        categoryEngagement[category] = score;
+      }
+      return c.json({
+        items: result.items,
+        categoryEngagement,
+        underrepresentedCategories: result.underrepresentedCategories,
+      });
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
   });
 
   app.get("/api/sources", (c) => c.json({ sources: listSources() }));
@@ -252,11 +365,23 @@ export function createApp(options: AppOptions = {}): Hono {
     if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
 
     const body = await readBody(c);
-    if (!body || typeof body.active !== "boolean") {
-      return c.json({ error: "active boolean is required" }, 400);
+    if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+    const hasActive = typeof body.active === "boolean";
+    const hasCategory =
+      typeof body.category === "string" || body.category === null;
+
+    if (!hasActive && !hasCategory) {
+      return c.json({ error: "active or category is required" }, 400);
     }
 
-    const source = setSourceActive(id, body.active);
+    let source: Awaited<ReturnType<typeof setSourceActive>> = null;
+    if (hasActive) {
+      source = setSourceActive(id, body.active as boolean);
+    }
+    if (hasCategory) {
+      source = setSourceCategory(id, body.category as string | null);
+    }
     if (!source) return c.json({ error: "not found" }, 404);
     return c.json({ source });
   });
@@ -319,6 +444,172 @@ export function createApp(options: AppOptions = {}): Hono {
         400,
       );
     }
+  });
+
+  app.get("/api/export/json", (c) => {
+    try {
+      const result = exportToJson();
+      return c.json(result);
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
+  app.get("/api/export/sqlite", (c) => {
+    try {
+      const path = exportSqlite();
+      return c.json({ path });
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
+  app.post("/api/import", async (c) => {
+    let body: { format?: unknown; content?: unknown };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid JSON body" }, 400);
+    }
+
+    const format = typeof body.format === "string" ? body.format : "";
+    const content = typeof body.content === "string" ? body.content : "";
+
+    if (!format || !content) {
+      return c.json({ error: "format and content are required" }, 400);
+    }
+
+    try {
+      let result: {
+        sourcesInserted: number;
+        itemsInserted: number;
+        eventsInserted: number;
+        skipped: number;
+      };
+      switch (format) {
+        case "json":
+          result = importFromJson(content);
+          break;
+        case "opml":
+          result = importOpml(content);
+          break;
+        case "pocket": {
+          const pocketResult = await (async () => {
+            const r = importPocketCsv(content);
+            if (r.itemsInserted > 0) {
+              const embedResult = await embedPendingItems();
+              return { ...r, embedded: embedResult.embedded };
+            }
+            return { ...r, embedded: 0 };
+          })();
+          return c.json(pocketResult);
+        }
+        case "instapaper": {
+          const instapaperResult = await (async () => {
+            const r = importInstapaperCsv(content);
+            if (r.itemsInserted > 0) {
+              const embedResult = await embedPendingItems();
+              return { ...r, embedded: embedResult.embedded };
+            }
+            return { ...r, embedded: 0 };
+          })();
+          return c.json(instapaperResult);
+        }
+        case "readwise": {
+          const readwiseResult = await (async () => {
+            const r = importReadwiseJson(content);
+            if (r.itemsInserted > 0) {
+              const embedResult = await embedPendingItems();
+              return { ...r, embedded: embedResult.embedded };
+            }
+            return { ...r, embedded: 0 };
+          })();
+          return c.json(readwiseResult);
+        }
+        case "bookmarks": {
+          const bookmarksResult = await (async () => {
+            const r = importBookmarksHtml(content);
+            if (r.itemsInserted > 0) {
+              const embedResult = await embedPendingItems();
+              return { ...r, embedded: embedResult.embedded };
+            }
+            return { ...r, embedded: 0 };
+          })();
+          return c.json(bookmarksResult);
+        }
+        default:
+          return c.json({ error: `unknown format: ${format}` }, 400);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        400,
+      );
+    }
+  });
+
+  app.get("/api/search", (c) => {
+    const query = c.req.query("q") ?? "";
+    const limit = Math.min(Number(c.req.query("limit") ?? 50) || 50, 200);
+    if (!query.trim()) {
+      return c.json({ results: [] });
+    }
+    try {
+      const results = searchItems(query, limit);
+      return c.json({ results });
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
+  app.get("/api/block-rules", (c) => {
+    return c.json({ rules: listBlockRules() });
+  });
+
+  app.post("/api/block-rules", async (c) => {
+    const body = await readBody(c);
+    if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+    const type = typeof body.type === "string" ? body.type : "";
+    const pattern = typeof body.pattern === "string" ? body.pattern : "";
+
+    if (!type || !pattern) {
+      return c.json({ error: "type and pattern are required" }, 400);
+    }
+    if (!["keyword", "source", "author"].includes(type)) {
+      return c.json({ error: `invalid type: ${type}` }, 400);
+    }
+
+    try {
+      const rule = addBlockRule(
+        type as "keyword" | "source" | "author",
+        pattern,
+      );
+      return c.json({ rule }, 201);
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        400,
+      );
+    }
+  });
+
+  app.delete("/api/block-rules/:id", (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+    const ok = removeBlockRule(id);
+    if (!ok) return c.json({ error: "not found" }, 404);
+    return c.json({ ok: true });
   });
 
   const webRoot = resolve(import.meta.dirname, "../../web/dist");
